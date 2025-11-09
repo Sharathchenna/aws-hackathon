@@ -13,12 +13,18 @@ export class ArticleAnalyzer {
     });
     this.model = process.env.OPENAI_MODEL || 'gpt-4o-mini';
     this.batchSize = parseInt(process.env.BATCH_SIZE || '10');
+    this.newsletterCategories = (process.env.NEWSLETTER_CATEGORIES || 'Global Affairs,Business & Markets,Science & Innovation,Society & Culture,Environment & Climate')
+      .split(',')
+      .map(c => c.trim())
+      .filter(Boolean);
   }
 
   /**
    * Analyze a single article with OpenAI
    */
   async analyzeArticle(article) {
+    const categoryList = this.newsletterCategories.join(', ');
+
     const prompt = `Analyze the following news article and provide a JSON response with the following structure:
 
 {
@@ -27,7 +33,8 @@ export class ArticleAnalyzer {
   "themes": array of max 5 theme/topic strings,
   "entities": array of objects with {name: string, type: "PERSON" | "ORGANIZATION" | "LOCATION" | "EVENT", relevance_score: number 0-1},
   "key_points": array of 3-5 concise key point strings,
-  "summary": one-paragraph summary (max 150 words)
+  "summary": one-paragraph summary (max 150 words),
+  "newsletter_category": one string chosen from [${categoryList}]
 }
 
 Article Details:
@@ -44,6 +51,11 @@ Content: ${(article.content || article.description || '').substring(0, 3000)}`;
       });
 
       const analysis = JSON.parse(response.choices[0].message.content);
+
+      if (!analysis.newsletter_category) {
+        analysis.newsletter_category = this.newsletterCategories[0] || 'General';
+      }
+
       return analysis;
     } catch (error) {
       logger.error(`OpenAI analysis error for article ${article.id}:`, error.message);
@@ -95,7 +107,10 @@ Content: ${(article.content || article.description || '').substring(0, 3000)}`;
       // Mark article as analyzed
       const { error: updateError } = await supabase
         .from('articles')
-        .update({ analyzed_at: new Date().toISOString() })
+        .update({
+          analyzed_at: new Date().toISOString(),
+          category: analysis.newsletter_category
+        })
         .eq('id', article.id);
 
       if (updateError) throw updateError;

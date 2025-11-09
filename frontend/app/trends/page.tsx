@@ -28,32 +28,35 @@ export default function TrendsPage() {
   });
 
   const topTrends = trends?.slice(0, 10) || [];
-  const chartData = topTrends.map(trend => ({
+  const chartData = topTrends.map((trend: Trend) => ({
     name: trend.topic.length > 20 ? trend.topic.substring(0, 20) + '...' : trend.topic,
     score: Number(trend.trending_score.toFixed(1)),
     articles: trend.article_count,
   }));
 
-  const sentimentData = topTrends.reduce((acc, trend) => {
-    if (trend.sentiment_avg > 0.2) {
-      acc[0].value++;
-    } else if (trend.sentiment_avg < -0.2) {
-      acc[2].value++;
-    } else {
-      acc[1].value++;
-    }
-    return acc;
-  }, [
-    { name: 'Positive', value: 0 },
-    { name: 'Neutral', value: 0 },
-    { name: 'Negative', value: 0 },
-  ]);
+  const sentimentData = topTrends.reduce(
+    (acc: Array<{ name: string; value: number }>, trend: Trend) => {
+      if (trend.sentiment_avg > 0.2) {
+        acc[0].value += 1;
+      } else if (trend.sentiment_avg < -0.2) {
+        acc[2].value += 1;
+      } else {
+        acc[1].value += 1;
+      }
+      return acc;
+    },
+    [
+      { name: 'Positive', value: 0 },
+      { name: 'Neutral', value: 0 },
+      { name: 'Negative', value: 0 },
+    ]
+  );
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold text-gray-900">Trending Topics</h1>
-        <p className="text-gray-600 mt-1">Discover what's making headlines today</p>
+  <p className="text-gray-600 mt-1">Discover what&rsquo;s making headlines today</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -93,7 +96,7 @@ export default function TrendsPage() {
                   fill="#8884d8"
                   dataKey="value"
                 >
-                  {sentimentData.map((entry, index) => (
+                  {sentimentData.map((entry: { name: string; value: number }, index: number) => (
                     <Cell key={`cell-${index}`} fill={['#10b981', '#gray', '#ef4444'][index]} />
                   ))}
                 </Pie>
@@ -116,7 +119,7 @@ export default function TrendsPage() {
             </div>
           ) : (
             <div className="space-y-3">
-              {trends?.map((trend, index) => {
+              {trends?.map((trend: Trend, index: number) => {
                 const getTrendIcon = () => {
                   if (trend.sentiment_avg > 0.2) return <TrendingUp className="h-5 w-5 text-green-500" />;
                   if (trend.sentiment_avg < -0.2) return <TrendingDown className="h-5 w-5 text-red-500" />;

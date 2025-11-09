@@ -1,31 +1,50 @@
 'use client';
 
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { StatCard } from '@/components/ui/StatCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Newspaper, TrendingUp, AlertTriangle, Smile, Frown, Meh } from 'lucide-react';
-import { formatDate, getSentimentColor } from '@/lib/utils';
+import { Newspaper, TrendingUp, AlertTriangle, Smile, Frown } from 'lucide-react';
+import { formatDate, getSentimentColor, getCategoryColor } from '@/lib/utils';
 import { ArticleWithAnalysis, Trend, Alert } from '@/types';
 import Link from 'next/link';
 
+const NEWSLETTER_CATEGORIES = (process.env.NEXT_PUBLIC_NEWSLETTER_CATEGORIES || 'Global Affairs,Business & Markets,Science & Innovation,Society & Culture,Environment & Climate')
+  .split(',')
+  .map((category: string) => category.trim())
+  .filter(Boolean);
+
+type CategoryRow = {
+  id: string;
+  category: string | null;
+};
+
 export default function Dashboard() {
+  const { todayISO, startOfDayISO } = useMemo(() => {
+    const now = new Date();
+    const isoDate = now.toISOString().split('T')[0];
+    const start = new Date(isoDate + 'T00:00:00Z').toISOString();
+    return {
+      todayISO: isoDate,
+      startOfDayISO: start,
+    };
+  }, []);
+
   // Fetch today's stats
   const { data: stats } = useQuery({
-    queryKey: ['dashboard-stats'],
+    queryKey: ['dashboard-stats', todayISO],
     queryFn: async () => {
-      const today = new Date().toISOString().split('T')[0];
-      const startOfDay = new Date(today + 'T00:00:00Z');
-
       const [articlesRes, sentimentRes, alertsRes] = await Promise.all([
         supabase
           .from('articles')
           .select('id', { count: 'exact' })
-          .gte('published_at', startOfDay.toISOString()),
+          .gte('published_at', startOfDayISO),
         supabase
           .from('article_analysis')
-          .select('sentiment'),
+          .select('sentiment')
+          .gte('analyzed_at', startOfDayISO),
         supabase
           .from('alerts')
           .select('id', { count: 'exact' })
@@ -33,7 +52,7 @@ export default function Dashboard() {
       ]);
 
       const sentiments = { positive: 0, neutral: 0, negative: 0 };
-      sentimentRes.data?.forEach((item) => {
+      sentimentRes.data?.forEach((item: { sentiment: string }) => {
         if (item.sentiment in sentiments) {
           sentiments[item.sentiment as keyof typeof sentiments]++;
         }
@@ -70,15 +89,70 @@ export default function Dashboard() {
     },
   });
 
+  const { data: categoryData } = useQuery<CategoryRow[]>({
+    queryKey: ['category-breakdown', todayISO],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('articles')
+        .select('id, category')
+        .gte('published_at', startOfDayISO);
+
+      if (error) throw error;
+      return (data as CategoryRow[]) || [];
+    },
+  });
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+
+    NEWSLETTER_CATEGORIES.forEach((category: string) => {
+      counts[category] = 0;
+    });
+
+    counts.__uncategorized = 0;
+
+    categoryData?.forEach((article: CategoryRow) => {
+      const category = article.category;
+      if (!category) {
+        counts.__uncategorized += 1;
+        return;
+      }
+
+      if (counts[category] !== undefined) {
+        counts[category] += 1;
+      } else {
+        counts[category] = 1;
+      }
+    });
+
+    return counts;
+  }, [categoryData]);
+
+  const totalCategorized = useMemo(() => {
+    if (!categoryData) return 0;
+    return categoryData.filter((article: CategoryRow) => Boolean(article.category)).length;
+  }, [categoryData]);
+
+  const extraCategories = useMemo(
+    () =>
+      Object.keys(categoryCounts)
+        .filter(
+          (key) => key !== '__uncategorized' && !NEWSLETTER_CATEGORIES.includes(key)
+        )
+        .sort(),
+    [categoryCounts]
+  );
+
+  const uncategorizedCount = categoryCounts.__uncategorized || 0;
+
   // Fetch top trends
   const { data: trends } = useQuery<Trend[]>({
     queryKey: ['top-trends'],
     queryFn: async () => {
-      const today = new Date().toISOString().split('T')[0];
       const { data, error } = await supabase
         .from('trends')
         .select('*')
-        .eq('date', today)
+        .eq('date', todayISO)
         .order('trending_score', { ascending: false })
         .limit(5);
 
@@ -141,6 +215,55 @@ export default function Dashboard() {
         />
       </div>
 
+      {/* Category Distribution */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center space-x-2">
+            <span>Newsletter Categories</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+            {NEWSLETTER_CATEGORIES.map((category: string) => {
+              const count = categoryCounts[category] || 0;
+              const percentage = totalCategorized > 0 ? Math.round((count / totalCategorized) * 100) : 0;
+
+              return (
+                <div
+                  key={category}
+                  className="border border-gray-200 rounded-lg p-4 flex flex-col space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-gray-900 mr-2">{category}</span>
+                    <Badge className={getCategoryColor(category)}>{percentage}%</Badge>
+                  </div>
+                  <p className="text-sm text-gray-500">{count} articles today</p>
+                </div>
+              );
+            })}
+          </div>
+          {extraCategories.length > 0 && (
+            <div className="mt-4">
+              <p className="text-sm font-medium text-gray-700 mb-2">Additional categories detected</p>
+              <div className="flex flex-wrap gap-2">
+                {extraCategories.map((category: string) => (
+                  <span key={category}>
+                    <Badge className={getCategoryColor(category)}>
+                      {category} ({categoryCounts[category] || 0})
+                    </Badge>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          {uncategorizedCount > 0 && (
+            <p className="text-sm text-gray-500 mt-4">
+              {uncategorizedCount} article(s) without a newsletter category
+            </p>
+          )}
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Trends */}
         <Card>
@@ -152,7 +275,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {trends?.map((trend, index) => (
+              {trends?.map((trend: Trend, index: number) => (
                 <div key={trend.id} className="flex items-center justify-between">
                   <div className="flex items-center space-x-3">
                     <span className="text-lg font-bold text-gray-400">#{index + 1}</span>
@@ -185,7 +308,7 @@ export default function Dashboard() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {alerts?.map((alert) => (
+              {alerts?.map((alert: Alert) => (
                 <div key={alert.id} className="border-l-4 border-orange-500 pl-4 py-2">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
@@ -222,7 +345,7 @@ export default function Dashboard() {
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {articles?.map((article) => {
+            {articles?.map((article: ArticleWithAnalysis) => {
               const analysis = article.article_analysis?.[0];
               return (
                 <a
@@ -233,9 +356,16 @@ export default function Dashboard() {
                   className="block border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
                 >
                   <div className="flex items-start justify-between mb-2">
-                    <Badge variant="secondary" className="text-xs">
-                      {article.source}
-                    </Badge>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary" className="text-xs">
+                        {article.source}
+                      </Badge>
+                      {article.category && (
+                        <Badge className={getCategoryColor(article.category)}>
+                          {article.category}
+                        </Badge>
+                      )}
+                    </div>
                     {analysis && (
                       <Badge className={getSentimentColor(analysis.sentiment)}>
                         {analysis.sentiment}

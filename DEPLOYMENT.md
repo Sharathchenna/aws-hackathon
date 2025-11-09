@@ -72,6 +72,7 @@ NODE_ENV=production
 LOG_LEVEL=info
 MAX_ARTICLES_PER_RUN=17
 BATCH_SIZE=10
+NEWSLETTER_CATEGORIES="Global Affairs,Business & Markets,Science & Innovation,Society & Culture,Environment & Climate"
 ```
 
 ### Start with PM2
@@ -182,6 +183,7 @@ app.listen(3000);
    ```
    NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+   NEXT_PUBLIC_NEWSLETTER_CATEGORIES="Global Affairs,Business & Markets,Science & Innovation,Society & Culture,Environment & Climate"
    ```
 
 6. Click "Deploy"

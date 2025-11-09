@@ -6,6 +6,7 @@ import cron from 'node-cron';
 import dotenv from 'dotenv';
 import { NewsFetcher } from './fetchers/NewsFetcher.js';
 import { ArticleAnalyzer } from './analyzers/ArticleAnalyzer.js';
+import { CategorySummarizer } from './analyzers/CategorySummarizer.js';
 import { TrendDetector } from './detectors/TrendDetector.js';
 import { AlertSystem } from './detectors/AlertSystem.js';
 import { supabase } from './utils/supabase.js';
@@ -18,6 +19,7 @@ class PipelineOrchestrator {
   constructor() {
     this.fetcher = new NewsFetcher();
     this.analyzer = new ArticleAnalyzer();
+    this.categorySummarizer = new CategorySummarizer();
     this.trendDetector = new TrendDetector();
     this.alertSystem = new AlertSystem();
   }
@@ -63,6 +65,21 @@ class PipelineOrchestrator {
       return trends;
     } catch (error) {
       logger.error('✗ Trend detection job failed:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Generate category summaries
+   */
+  async generateCategorySummaries() {
+    logger.info('=== Starting category summary generation ===');
+    try {
+      const result = await this.categorySummarizer.generateAllCategorySummaries();
+      logger.info(`✓ Category summaries: ${result.successful.length} successful, ${result.failed.length} failed`);
+      return result;
+    } catch (error) {
+      logger.error('✗ Category summary generation failed:', error.message);
       throw error;
     }
   }
@@ -210,6 +227,9 @@ class PipelineOrchestrator {
       await this.detectTrends();
       await new Promise(resolve => setTimeout(resolve, 2000));
 
+      await this.generateCategorySummaries();
+      await new Promise(resolve => setTimeout(resolve, 2000));
+
       await this.checkAlerts();
 
       logger.info('✓ All jobs completed successfully');
@@ -243,6 +263,12 @@ class PipelineOrchestrator {
       await this.detectTrends();
     });
     logger.info('✓ Scheduled: Trend detection (every 6 hours)');
+
+    // Generate category summaries every 6 hours (offset 30 min from trends)
+    cron.schedule('30 */6 * * *', async () => {
+      await this.generateCategorySummaries();
+    });
+    logger.info('✓ Scheduled: Category summaries (every 6 hours)');
 
     // Check for alerts every 15 minutes
     cron.schedule('*/15 * * * *', async () => {
@@ -285,6 +311,8 @@ if (args.includes('--once') || args.includes('-o')) {
   orchestrator.analyzeArticles().then(() => process.exit(0));
 } else if (args.includes('--trends')) {
   orchestrator.detectTrends().then(() => process.exit(0));
+} else if (args.includes('--summaries')) {
+  orchestrator.generateCategorySummaries().then(() => process.exit(0));
 } else if (args.includes('--alerts')) {
   orchestrator.checkAlerts().then(() => process.exit(0));
 } else {

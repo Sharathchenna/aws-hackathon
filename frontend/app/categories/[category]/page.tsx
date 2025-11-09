@@ -89,6 +89,22 @@ export default function CategoryPage() {
     enabled: articles.length > 0,
   });
 
+  const { data: categorySummary } = useQuery({
+    queryKey: ['category-summary', category],
+    queryFn: async () => {
+      const today = new Date().toISOString().split('T')[0];
+      const { data, error } = await supabase
+        .from('category_summaries')
+        .select('*')
+        .eq('category', category)
+        .eq('date', today)
+        .single();
+
+      if (error && error.code !== 'PGRST116') throw error;
+      return data;
+    },
+  });
+
   const totalSentiments = (categoryStats?.sentiments.positive || 0) +
                          (categoryStats?.sentiments.neutral || 0) +
                          (categoryStats?.sentiments.negative || 0);
@@ -179,6 +195,94 @@ export default function CategoryPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* AI-Generated Category Summary */}
+      {categorySummary && (
+        <Card className="border-l-4 border-l-indigo-600 shadow-lg">
+          <CardContent className="p-6 space-y-5">
+            <div className="flex items-center space-x-3 mb-4">
+              <div className="h-12 w-12 rounded-xl bg-indigo-600 flex items-center justify-center shadow-lg">
+                <svg className="w-7 h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                </svg>
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-gray-900">Intelligence Summary</h2>
+                <p className="text-sm text-gray-600">AI-generated market analysis</p>
+              </div>
+            </div>
+
+            {/* Executive Summary */}
+            <div className="bg-indigo-50 rounded-lg p-5 border border-indigo-100">
+              <h3 className="text-sm font-bold text-indigo-900 mb-3 uppercase tracking-wide">Executive Summary</h3>
+              <p className="text-gray-800 leading-relaxed">{categorySummary.executive_summary}</p>
+            </div>
+
+            {/* Key Developments */}
+            {categorySummary.key_developments && categorySummary.key_developments.length > 0 && (
+              <div>
+                <h3 className="text-sm font-bold text-gray-900 mb-3 uppercase tracking-wide">Key Developments</h3>
+                <ul className="space-y-2">
+                  {categorySummary.key_developments.map((development: string, idx: number) => (
+                    <li key={idx} className="flex items-start text-gray-700">
+                      <span className="inline-block w-6 h-6 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center mr-3 mt-0.5 flex-shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="leading-relaxed">{development}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Market Implications */}
+              {categorySummary.market_implications && (
+                <div className="bg-amber-50 rounded-lg p-4 border border-amber-100">
+                  <h3 className="text-xs font-bold text-amber-900 mb-2 uppercase tracking-wide">Market Implications</h3>
+                  <p className="text-sm text-gray-800">{categorySummary.market_implications}</p>
+                </div>
+              )}
+
+              {/* Sentiment Analysis */}
+              {categorySummary.sentiment_analysis && (
+                <div className="bg-blue-50 rounded-lg p-4 border border-blue-100">
+                  <h3 className="text-xs font-bold text-blue-900 mb-2 uppercase tracking-wide">Sentiment Analysis</h3>
+                  <p className="text-sm text-gray-800">{categorySummary.sentiment_analysis}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Emerging Themes */}
+            {categorySummary.emerging_themes && categorySummary.emerging_themes.length > 0 && (
+              <div>
+                <h3 className="text-xs font-bold text-gray-900 mb-2 uppercase tracking-wide">Emerging Themes</h3>
+                <div className="flex flex-wrap gap-2">
+                  {categorySummary.emerging_themes.map((theme: string, idx: number) => (
+                    <Badge key={idx} variant="default" className="text-sm px-3 py-1">
+                      {theme}
+                    </Badge>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Outlook */}
+            {categorySummary.outlook && (
+              <div className="bg-green-50 rounded-lg p-4 border-l-4 border-green-500">
+                <h3 className="text-xs font-bold text-green-900 mb-2 uppercase tracking-wide">Outlook & Watch Points</h3>
+                <p className="text-sm text-gray-800">{categorySummary.outlook}</p>
+              </div>
+            )}
+
+            <div className="pt-3 border-t border-gray-200">
+              <p className="text-xs text-gray-500">
+                Based on analysis of {categorySummary.article_count} articles
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Top Themes */}
       {topThemes.length > 0 && (

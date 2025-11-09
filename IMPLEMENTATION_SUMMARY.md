@@ -161,6 +161,41 @@ Example: `/categories/Business%20%26%20Markets`
 
 ---
 
+#### ✅ Enhanced Intelligence Brief (`frontend/components/ui/IntelligenceBrief.tsx`)
+**Improved critical alerts display with sentiment interpretation:**
+
+**Features**:
+- **Sentiment Badges**: Visual indicators (Positive/Negative/Neutral Coverage, Improving/Declining Sentiment)
+- **"What This Means" Section**: Plain-language interpretation of each alert
+- **Detailed Metrics**:
+  - Breaking News: Article count, source count, sentiment score, sources list
+  - Sentiment Shifts: Shift percentage, baseline vs recent sentiment, mention counts
+- **Color-coded Tags**: Green for positive, red for negative, gray for neutral
+- **Actionable Context**: Users immediately understand what to do with the information
+
+---
+
+#### ✅ Enhanced Alerts Page (`frontend/app/alerts/page.tsx`)
+**Complete redesign with sentiment analysis and interpretation:**
+
+**Features**:
+- Same enhanced display as Intelligence Brief
+- Sentiment badges on every alert
+- "What This Means" interpretation boxes
+- Comprehensive metrics display:
+  - Breaking news: Shows all sources reporting, sentiment tone, article count
+  - Sentiment shifts: Shows baseline → recent change, magnitude, mention counts
+- Color-coded sentiment indicators
+- Professional, analyst-friendly layout
+
+**Impact**: Users can instantly understand:
+- What the alert is about
+- What the sentiment/tone is
+- What action they should take
+- The magnitude and significance of the event
+
+---
+
 ## How to Use
 
 ### Backend (Pipeline)
@@ -250,6 +285,8 @@ Example: `/categories/Business%20%26%20Markets`
 4. **Executive Brief**: Professional intelligence briefing format
 5. **Better UX**: Clickable categories, organized information architecture
 6. **Actionable Insights**: Market implications, outlook, emerging themes
+7. **Enhanced Alerts**: Shows sentiment values, interpretation, and "What This Means" explanations
+8. **Context-Rich Display**: All alerts include sentiment badges and detailed metrics
 
 ---
 
@@ -264,8 +301,9 @@ Example: `/categories/Business%20%26%20Markets`
 
 ### Frontend
 - ✏️ `frontend/app/page.tsx` - Added Intelligence Brief, clickable categories
-- ✨ `frontend/app/categories/[category]/page.tsx` - NEW: Category detail page
-- ✨ `frontend/components/ui/IntelligenceBrief.tsx` - NEW: Intelligence brief component
+- ✏️ `frontend/app/alerts/page.tsx` - Enhanced alerts with sentiment & interpretation
+- ✨ `frontend/app/categories/[category]/page.tsx` - NEW: Category detail page with AI summaries
+- ✨ `frontend/components/ui/IntelligenceBrief.tsx` - NEW: Intelligence brief component with enhanced alerts
 
 ---
 

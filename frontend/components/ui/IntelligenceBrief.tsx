@@ -133,22 +133,111 @@ export function IntelligenceBrief({ articles, trends, alerts, stats }: Intellige
               <AlertTriangle className="h-5 w-5 mr-2 text-orange-600" />
               Critical Alerts
             </h3>
-            <div className="space-y-2">
-              {criticalAlerts.map(alert => (
-                <div key={alert.id} className="border-l-4 border-orange-500 bg-orange-50/50 rounded-r-lg p-3">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <p className="font-semibold text-gray-900">{alert.title}</p>
-                      <p className="text-sm text-gray-700 mt-1">{alert.description}</p>
+            <div className="space-y-3">
+              {criticalAlerts.map(alert => {
+                const metadata = alert.metadata as any;
+                const avgSentiment = metadata?.avg_sentiment || metadata?.recent_sentiment || 0;
+                const direction = metadata?.direction;
+                const shift = metadata?.shift;
+
+                // Interpret the alert
+                let interpretation = '';
+                let sentimentBadge = null;
+
+                if (alert.alert_type === 'breaking_news') {
+                  const sourceCount = metadata?.source_count || 0;
+                  const articleCount = metadata?.article_count || 0;
+                  interpretation = `${sourceCount} sources are reporting this story across ${articleCount} articles. `;
+
+                  if (avgSentiment > 0.3) {
+                    interpretation += 'Coverage tone is positive, suggesting favorable developments.';
+                    sentimentBadge = { label: 'Positive Coverage', color: 'bg-green-100 text-green-800 border-green-200' };
+                  } else if (avgSentiment < -0.3) {
+                    interpretation += 'Coverage tone is negative, indicating concerns or adverse developments.';
+                    sentimentBadge = { label: 'Negative Coverage', color: 'bg-red-100 text-red-800 border-red-200' };
+                  } else {
+                    interpretation += 'Coverage tone is neutral, reporting factual developments.';
+                    sentimentBadge = { label: 'Neutral Coverage', color: 'bg-gray-100 text-gray-800 border-gray-200' };
+                  }
+                } else if (alert.alert_type === 'sentiment_shift') {
+                  const entityName = metadata?.entity_name || 'Entity';
+                  const recentSentiment = metadata?.recent_sentiment || 0;
+                  const baselineSentiment = metadata?.baseline_sentiment || 0;
+
+                  if (direction === 'positive') {
+                    interpretation = `${entityName}'s sentiment improved from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}. `;
+                    interpretation += 'This suggests improving perception or positive developments.';
+                    sentimentBadge = { label: '↑ Improving Sentiment', color: 'bg-green-100 text-green-800 border-green-200' };
+                  } else {
+                    interpretation = `${entityName}'s sentiment declined from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}. `;
+                    interpretation += 'This indicates deteriorating perception or negative developments requiring attention.';
+                    sentimentBadge = { label: '↓ Declining Sentiment', color: 'bg-red-100 text-red-800 border-red-200' };
+                  }
+                }
+
+                return (
+                  <div key={alert.id} className="border-l-4 border-orange-500 bg-orange-50/50 rounded-r-lg p-4">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center space-x-2 mb-2">
+                            <p className="font-semibold text-gray-900">{alert.title}</p>
+                            <Badge variant={alert.severity === 'critical' ? 'danger' : 'warning'}>
+                              {alert.severity}
+                            </Badge>
+                            {sentimentBadge && (
+                              <span className={`text-xs px-2 py-1 rounded-full border ${sentimentBadge.color} font-semibold`}>
+                                {sentimentBadge.label}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-gray-700">{alert.description}</p>
+                        </div>
+                      </div>
+
+                      {/* Interpretation Box */}
+                      <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                        <p className="text-xs font-semibold text-blue-900 mb-1">WHAT THIS MEANS:</p>
+                        <p className="text-sm text-blue-900">{interpretation}</p>
+                      </div>
+
+                      {/* Metadata */}
+                      {alert.alert_type === 'breaking_news' && metadata && (
+                        <div className="flex flex-wrap gap-2 text-xs text-gray-600">
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            📰 {metadata.article_count} articles
+                          </span>
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            📡 {metadata.source_count} sources
+                          </span>
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            😊 Sentiment: {avgSentiment > 0 ? '+' : ''}{avgSentiment.toFixed(2)}
+                          </span>
+                        </div>
+                      )}
+
+                      {alert.alert_type === 'sentiment_shift' && metadata && (
+                        <div className="flex flex-wrap gap-2 text-xs text-gray-600">
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            📊 Shift: {((shift || 0) * 100).toFixed(0)}%
+                          </span>
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            📈 Baseline: {(metadata.baseline_sentiment || 0).toFixed(2)}
+                          </span>
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            📉 Recent: {(metadata.recent_sentiment || 0).toFixed(2)}
+                          </span>
+                          <span className="bg-white px-2 py-1 rounded border border-gray-200">
+                            💬 {metadata.recent_mentions} recent mentions
+                          </span>
+                        </div>
+                      )}
                     </div>
-                    <Badge variant={alert.severity === 'critical' ? 'danger' : 'warning'} className="ml-3">
-                      {alert.severity}
-                    </Badge>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
-            <Link href="/alerts" className="text-sm text-blue-600 hover:underline mt-2 inline-block">
+            <Link href="/alerts" className="text-sm text-blue-600 hover:underline mt-3 inline-block">
               View all alerts →
             </Link>
           </div>

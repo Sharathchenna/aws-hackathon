@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { StatCard } from '@/components/ui/StatCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { IntelligenceBrief } from '@/components/ui/IntelligenceBrief';
 import { Newspaper, TrendingUp, AlertTriangle, Smile, Frown } from 'lucide-react';
 import { formatDate, getSentimentColor, getCategoryColor } from '@/lib/utils';
 import { ArticleWithAnalysis, Trend, Alert } from '@/types';
@@ -198,6 +199,16 @@ export default function Dashboard() {
         <p className="text-slate-200 text-lg">Real-time insights and analysis from global news sources</p>
       </div>
 
+      {/* Intelligence Brief */}
+      {stats && articles && trends && alerts && (
+        <IntelligenceBrief
+          articles={articles}
+          trends={trends}
+          alerts={alerts}
+          stats={stats}
+        />
+      )}
+
       {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <StatCard
@@ -245,8 +256,9 @@ export default function Dashboard() {
               const percentage = totalCategorized > 0 ? Math.round((count / totalCategorized) * 100) : 0;
 
               return (
-                <div
+                <Link
                   key={category}
+                  href={`/categories/${encodeURIComponent(category)}`}
                   className="group border-2 border-gray-100 rounded-xl p-5 flex flex-col space-y-3 hover:shadow-xl hover:border-blue-200 hover:-translate-y-1 transition-all duration-300 bg-white cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
@@ -258,12 +270,12 @@ export default function Dashboard() {
                     <p className="text-sm text-gray-500">articles</p>
                   </div>
                   <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
-                    <div 
+                    <div
                       className={`h-full ${getCategoryColor(category)} transition-all duration-700 ease-out rounded-full`}
                       style={{ width: `${percentage}%` }}
                     />
                   </div>
-                </div>
+                </Link>
               );
             })}
           </div>

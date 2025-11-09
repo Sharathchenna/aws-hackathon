@@ -42,7 +42,8 @@ export class NewsFetcher {
       timeout: 10000,
       requestOptions: {
         headers: {
-          'User-Agent': 'NewsIntelligenceAgent/1.0 (+https://news-intel.local)'
+          'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122 Safari/537.36',
+          'Accept': 'application/rss+xml, application/xml;q=0.9, */*;q=0.8'
         }
       }
     });
@@ -150,7 +151,7 @@ export class NewsFetcher {
             url: item.link,
             source: `RSS:${feed.title || new URL(trimmedUrl).hostname}`,
             author: item.creator || item.author,
-            published_at: item.pubDate || item.isoDate,
+            published_at: item.pubDate || item.isoDate || new Date().toISOString(),
             image_url: item.enclosure?.url,
             category: this.inferCategory(item.title, item.contentSnippet || item.summary)
           }));

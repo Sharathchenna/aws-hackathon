@@ -17,40 +17,42 @@ export class AlertSystem {
 
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
-      // Get recent articles with analysis
-      const { data: articles, error } = await supabase
+      // Get recent articles
+      const { data: articles, error: articlesError } = await supabase
         .from('articles')
-        .select(`
-          id,
-          title,
-          published_at,
-          source,
-          article_analysis (
-            sentiment_score,
-            themes
-          ),
-          entities (
-            entity_name,
-            entity_type,
-            relevance_score
-          )
-        `)
+        .select('id, title, published_at, source')
         .gte('published_at', oneHourAgo)
         .not('analyzed_at', 'is', null);
 
-      if (error) throw error;
+      if (articlesError) throw articlesError;
 
       if (!articles || articles.length < 3) {
         logger.info('Not enough recent articles for breaking news detection');
         return [];
       }
 
+      // Get analysis data separately
+      const articleIds = articles.map(a => a.id);
+      const { data: analyses, error: analysesError } = await supabase
+        .from('article_analysis')
+        .select('article_id, sentiment_score, themes')
+        .in('article_id', articleIds);
+
+      if (analysesError) throw analysesError;
+
+      // Create lookup map
+      const analysisMap = new Map();
+      (analyses || []).forEach(analysis => {
+        analysisMap.set(analysis.article_id, analysis);
+      });
+
       // Group articles by common themes
       const themeGroups = new Map();
 
       articles.forEach(article => {
-        if (article.article_analysis && article.article_analysis.length > 0) {
-          const themes = article.article_analysis[0].themes || [];
+        const analysis = analysisMap.get(article.id);
+        if (analysis) {
+          const themes = analysis.themes || [];
 
           themes.forEach(theme => {
             if (!themeGroups.has(theme)) {
@@ -63,16 +65,21 @@ export class AlertSystem {
 
       const alerts = [];
 
-      // Check for themes covered by multiple sources
+      // Check for themes covered by multiple sources (breaking news threshold)
       for (const [theme, themeArticles] of themeGroups) {
+        // Require at least 3 articles for breaking news (more realistic threshold)
         if (themeArticles.length >= 3) {
           // Check if from different sources
           const sources = new Set(themeArticles.map(a => a.source));
 
+          // Require at least 2 different sources (more realistic threshold)
           if (sources.size >= 2) {
             // This is potentially breaking news
             const sentimentScores = themeArticles
-              .map(a => Number(a.article_analysis?.[0]?.sentiment_score ?? 0))
+              .map(a => {
+                const analysis = analysisMap.get(a.id);
+                return analysis ? Number(analysis.sentiment_score ?? 0) : 0;
+              })
               .filter(score => Number.isFinite(score));
 
             const avgSentiment = sentimentScores.length > 0
@@ -133,36 +140,62 @@ export class AlertSystem {
       const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-      // Get entities mentioned in last 7 days with their sentiment
-      const { data: recentEntities, error } = await supabase
+      // Get entities mentioned in last 7 days
+      const { data: recentEntities, error: entitiesError } = await supabase
         .from('entities')
-        .select(`
-          entity_name,
-          entity_type,
-          article_id,
-          articles!inner (
-            published_at,
-            article_analysis (
-              sentiment_score
-            )
-          )
-        `)
-        .gte('articles.published_at', sevenDaysAgo.toISOString());
+        .select('entity_name, entity_type, article_id')
+        .limit(1000);
 
-      if (error) throw error;
+      if (entitiesError) throw entitiesError;
 
       if (!recentEntities || recentEntities.length === 0) {
         logger.info('No entities found for sentiment shift detection');
         return [];
       }
 
+      // Get articles for these entities within 7 days
+      const articleIds = [...new Set(recentEntities.map(e => e.article_id))];
+      const { data: articles, error: articlesError } = await supabase
+        .from('articles')
+        .select('id, published_at')
+        .in('id', articleIds)
+        .gte('published_at', sevenDaysAgo.toISOString());
+
+      if (articlesError) throw articlesError;
+
+      // Get analysis for these articles
+      const relevantArticleIds = (articles || []).map(a => a.id);
+      const { data: analyses, error: analysesError } = await supabase
+        .from('article_analysis')
+        .select('article_id, sentiment_score')
+        .in('article_id', relevantArticleIds);
+
+      if (analysesError) throw analysesError;
+
+      // Create lookup maps
+      const articleMap = new Map();
+      (articles || []).forEach(article => {
+        articleMap.set(article.id, article);
+      });
+
+      const analysisMap = new Map();
+      (analyses || []).forEach(analysis => {
+        analysisMap.set(analysis.article_id, analysis);
+      });
+
       // Group by entity and calculate sentiments
       const entitySentiments = new Map();
 
       recentEntities.forEach(entity => {
+        const article = articleMap.get(entity.article_id);
+        if (!article) return;
+
+        const analysis = analysisMap.get(entity.article_id);
+        if (!analysis) return;
+
         const key = `${entity.entity_name}:${entity.entity_type}`;
-        const publishedAt = new Date(entity.articles.published_at);
-        const sentimentScore = Number(entity.articles.article_analysis?.[0]?.sentiment_score);
+        const publishedAt = new Date(article.published_at);
+        const sentimentScore = Number(analysis.sentiment_score);
 
         if (!Number.isFinite(sentimentScore)) return;
 
@@ -187,12 +220,15 @@ export class AlertSystem {
 
       // Check for significant shifts
       for (const [key, data] of entitySentiments) {
+        // Require sufficient data points for sentiment shift detection
+        // At least 2 recent mentions and 5 total mentions
         if (data.recent.length < 2 || data.baseline.length < 5) continue;
 
         const recentAvg = data.recent.reduce((a, b) => a + b, 0) / data.recent.length;
         const baselineAvg = data.baseline.reduce((a, b) => a + b, 0) / data.baseline.length;
         const shift = Math.abs(recentAvg - baselineAvg);
 
+        // Use threshold of 0.3 for meaningful sentiment shifts
         if (shift > 0.3) {
           const severity = shift > 0.5 ? 'critical' : 'medium';
           const direction = recentAvg > baselineAvg ? 'positive' : 'negative';

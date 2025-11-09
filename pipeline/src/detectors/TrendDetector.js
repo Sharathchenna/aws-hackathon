@@ -17,26 +17,40 @@ export class TrendDetector {
       const windowStart = new Date(now.getTime() - this.parseTimeWindow(timeWindow));
 
       // Get all analyzed articles from the time window
-      const { data: articles, error } = await supabase
-        .from('articles')
-        .select(`
-          id,
-          title,
-          published_at,
-          article_analysis (
-            sentiment_score,
-            themes
-          )
-        `)
-        .gte('published_at', windowStart.toISOString())
-        .not('analyzed_at', 'is', null);
+      // Use all newsletter categories for trend detection
+      const newsletterCategories = (process.env.NEWSLETTER_CATEGORIES || 'Global Affairs,Business & Markets,Science & Innovation,Society & Culture,Environment & Climate')
+        .split(',')
+        .map(c => c.trim())
+        .filter(Boolean);
 
-      if (error) throw error;
+      const { data: articles, error: articlesError } = await supabase
+        .from('articles')
+        .select('id, title, published_at, category')
+        .gte('published_at', windowStart.toISOString())
+        .not('analyzed_at', 'is', null)
+        .in('category', newsletterCategories);
+
+      if (articlesError) throw articlesError;
 
       if (!articles || articles.length === 0) {
         logger.info('No articles found for trend detection');
         return [];
       }
+
+      // Get analysis data separately (Supabase join not working)
+      const articleIds = articles.map(a => a.id);
+      const { data: analyses, error: analysesError } = await supabase
+        .from('article_analysis')
+        .select('article_id, sentiment_score, themes')
+        .in('article_id', articleIds);
+
+      if (analysesError) throw analysesError;
+
+      // Create lookup map for analyses
+      const analysisMap = new Map();
+      (analyses || []).forEach(analysis => {
+        analysisMap.set(analysis.article_id, analysis);
+      });
 
       logger.info(`Analyzing ${articles.length} articles for trends`);
 
@@ -44,8 +58,8 @@ export class TrendDetector {
       const themeData = new Map();
 
       articles.forEach(article => {
-        if (article.article_analysis && article.article_analysis.length > 0) {
-          const analysis = article.article_analysis[0];
+        const analysis = analysisMap.get(article.id);
+        if (analysis) {
           const themes = analysis.themes || [];
           const sentimentScore = analysis.sentiment_score || 0;
 
@@ -119,19 +133,19 @@ export class TrendDetector {
   calculateTrendingScore(trendData, windowStart) {
     const { articles, sentiments, lastUpdated } = trendData;
 
-    // Frequency component (50% weight)
+    // Frequency component (60% weight) - higher weight for article count
     const frequency = articles.length;
-    const frequencyScore = Math.min(frequency / 10, 1) * 50; // Normalize to 0-50
+    const frequencyScore = Math.min(frequency / 5, 1) * 60; // Normalize to 0-60 (lowered denominator for better scaling)
 
-    // Recency component (30% weight)
+    // Recency component (25% weight)
     const windowDuration = Date.now() - windowStart.getTime();
     const articleAge = Date.now() - new Date(lastUpdated).getTime();
-    const recencyScore = (1 - (articleAge / windowDuration)) * 30; // Normalize to 0-30
+    const recencyScore = Math.max(0, (1 - (articleAge / windowDuration)) * 25); // Normalize to 0-25
 
-    // Sentiment momentum (20% weight)
+    // Sentiment momentum (15% weight)
     // Higher absolute sentiment (positive or negative) indicates stronger reactions
     const avgAbsSentiment = sentiments.reduce((sum, s) => sum + Math.abs(s), 0) / sentiments.length;
-    const sentimentScore = avgAbsSentiment * 20; // Normalize to 0-20
+    const sentimentScore = avgAbsSentiment * 15; // Normalize to 0-15
 
     return frequencyScore + recencyScore + sentimentScore;
   }

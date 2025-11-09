@@ -342,29 +342,124 @@ export default function Dashboard() {
         {/* Recent Alerts */}
         <Card className="border-l-4 border-l-orange-500">
           <CardHeader className="bg-gradient-to-r from-orange-50 to-amber-50">
-            <CardTitle className="flex items-center space-x-3">
-              <div className="h-10 w-10 rounded-xl bg-orange-600 flex items-center justify-center shadow-lg">
-                <AlertTriangle className="h-6 w-6 text-white" />
+            <CardTitle className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="h-10 w-10 rounded-xl bg-orange-600 flex items-center justify-center shadow-lg">
+                  <AlertTriangle className="h-6 w-6 text-white" />
+                </div>
+                <span>Recent Alerts</span>
               </div>
-              <span>Recent Alerts</span>
+              <Link href="/alerts" className="text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline transition-colors">
+                View all →
+              </Link>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-3">
-              {alerts?.map((alert: Alert) => (
-                <div key={alert.id} className="border-l-4 border-orange-400 bg-orange-50/30 rounded-r-lg pl-4 pr-4 py-3 hover:bg-orange-50/50 transition-colors">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <p className="font-semibold text-gray-900">{alert.title}</p>
-                      <p className="text-sm text-gray-600 mt-1.5">{alert.description}</p>
-                      <p className="text-xs text-gray-500 mt-2 font-medium">{formatDate(alert.created_at)}</p>
+            <div className="space-y-4">
+              {alerts?.map((alert: Alert) => {
+                const metadata = alert.metadata as any;
+                const avgSentiment = metadata?.avg_sentiment || metadata?.recent_sentiment || 0;
+                const direction = metadata?.direction;
+                const shift = metadata?.shift;
+
+                // Interpret the alert
+                let interpretation = '';
+                let sentimentBadge = null;
+
+                if (alert.alert_type === 'breaking_news') {
+                  const sourceCount = metadata?.source_count || 0;
+                  const articleCount = metadata?.article_count || 0;
+                  interpretation = `${sourceCount} sources reporting across ${articleCount} articles. `;
+
+                  if (avgSentiment > 0.3) {
+                    interpretation += 'Positive coverage tone suggests favorable developments.';
+                    sentimentBadge = { label: 'Positive Coverage', color: 'bg-green-100 text-green-800 border-green-200' };
+                  } else if (avgSentiment < -0.3) {
+                    interpretation += 'Negative coverage indicates concerns or adverse developments.';
+                    sentimentBadge = { label: 'Negative Coverage', color: 'bg-red-100 text-red-800 border-red-200' };
+                  } else {
+                    interpretation += 'Neutral coverage, reporting factual developments.';
+                    sentimentBadge = { label: 'Neutral Coverage', color: 'bg-gray-100 text-gray-800 border-gray-200' };
+                  }
+                } else if (alert.alert_type === 'sentiment_shift') {
+                  const entityName = metadata?.entity_name || 'Entity';
+                  const recentSentiment = metadata?.recent_sentiment || 0;
+                  const baselineSentiment = metadata?.baseline_sentiment || 0;
+
+                  if (direction === 'positive') {
+                    interpretation = `Sentiment improved from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}. This suggests improving perception around ${entityName}.`;
+                    sentimentBadge = { label: '↑ Improving', color: 'bg-green-100 text-green-800 border-green-200' };
+                  } else {
+                    interpretation = `Sentiment declined from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}. This indicates deteriorating perception around ${entityName}, requiring attention.`;
+                    sentimentBadge = { label: '↓ Declining', color: 'bg-red-100 text-red-800 border-red-200' };
+                  }
+                }
+
+                return (
+                  <div key={alert.id} className="border-l-4 border-orange-400 bg-orange-50/30 rounded-r-lg p-4 hover:bg-orange-50/50 transition-colors">
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex flex-wrap items-center gap-2 mb-2">
+                            <p className="font-semibold text-gray-900">{alert.title}</p>
+                            <Badge variant={alert.severity === 'critical' ? 'danger' : alert.severity === 'high' ? 'warning' : 'default'}>
+                              {alert.severity}
+                            </Badge>
+                            {sentimentBadge && (
+                              <span className={`text-xs px-2 py-1 rounded-full border ${sentimentBadge.color} font-semibold`}>
+                                {sentimentBadge.label}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm text-gray-600">{alert.description}</p>
+                        </div>
+                      </div>
+
+                      {/* Interpretation */}
+                      {interpretation && (
+                        <div className="bg-blue-50 border border-blue-200 rounded-md p-2.5">
+                          <p className="text-xs font-semibold text-blue-900 mb-1">WHY THIS MATTERS:</p>
+                          <p className="text-xs text-blue-900 leading-relaxed">{interpretation}</p>
+                        </div>
+                      )}
+
+                      {/* Metrics */}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap gap-1.5 text-xs">
+                          {alert.alert_type === 'breaking_news' && metadata && (
+                            <>
+                              <span className="bg-white px-2 py-0.5 rounded border border-gray-200 font-medium">
+                                📰 {metadata.article_count}
+                              </span>
+                              <span className="bg-white px-2 py-0.5 rounded border border-gray-200 font-medium">
+                                📡 {metadata.source_count}
+                              </span>
+                              <span className={`px-2 py-0.5 rounded border font-medium ${
+                                avgSentiment > 0.3 ? 'bg-green-50 text-green-700 border-green-200' :
+                                avgSentiment < -0.3 ? 'bg-red-50 text-red-700 border-red-200' :
+                                'bg-gray-50 text-gray-700 border-gray-200'
+                              }`}>
+                                {avgSentiment > 0 ? '+' : ''}{avgSentiment.toFixed(2)}
+                              </span>
+                            </>
+                          )}
+                          {alert.alert_type === 'sentiment_shift' && metadata && (
+                            <>
+                              <span className="bg-purple-50 text-purple-700 px-2 py-0.5 rounded border border-purple-200 font-medium">
+                                {((shift || 0) * 100).toFixed(0)}%
+                              </span>
+                              <span className="bg-blue-50 text-blue-700 px-2 py-0.5 rounded border border-blue-200 font-medium">
+                                {(metadata.baseline_sentiment || 0).toFixed(2)} → {(metadata.recent_sentiment || 0).toFixed(2)}
+                              </span>
+                            </>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-500 font-medium">{formatDate(alert.created_at)}</p>
+                      </div>
                     </div>
-                    <Badge variant={alert.severity === 'critical' ? 'danger' : alert.severity === 'high' ? 'warning' : 'default'} className="ml-3">
-                      {alert.severity}
-                    </Badge>
                   </div>
-                </div>
-              ))}
+                );
+              })}
               {(!alerts || alerts.length === 0) && (
                 <p className="text-gray-500 text-center py-8">No alerts yet</p>
               )}

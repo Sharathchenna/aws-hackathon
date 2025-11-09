@@ -182,9 +182,11 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">Dashboard</h1>
-        <p className="text-gray-600 mt-1">Overview of news intelligence and trends</p>
+      <div className="bg-gradient-to-r from-slate-900 via-blue-900 to-indigo-900 rounded-2xl p-10 shadow-xl">
+        <h1 className="text-4xl md:text-5xl font-bold text-white mb-3">
+          News Intelligence Dashboard
+        </h1>
+        <p className="text-slate-200 text-lg">Real-time insights and analysis from global news sources</p>
       </div>
 
       {/* Stats */}
@@ -216,9 +218,14 @@ export default function Dashboard() {
       </div>
 
       {/* Category Distribution */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
+      <Card className="overflow-hidden border-l-4 border-l-blue-600">
+        <CardHeader className="bg-gradient-to-r from-blue-50 to-indigo-50">
+          <CardTitle className="flex items-center space-x-3">
+            <div className="h-10 w-10 rounded-xl bg-blue-600 flex items-center justify-center shadow-lg">
+              <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01" />
+              </svg>
+            </div>
             <span>Newsletter Categories</span>
           </CardTitle>
         </CardHeader>
@@ -231,13 +238,22 @@ export default function Dashboard() {
               return (
                 <div
                   key={category}
-                  className="border border-gray-200 rounded-lg p-4 flex flex-col space-y-2"
+                  className="group border-2 border-gray-100 rounded-xl p-5 flex flex-col space-y-3 hover:shadow-xl hover:border-blue-200 hover:-translate-y-1 transition-all duration-300 bg-white cursor-pointer"
                 >
                   <div className="flex items-center justify-between">
-                    <span className="font-medium text-gray-900 mr-2">{category}</span>
-                    <Badge className={getCategoryColor(category)}>{percentage}%</Badge>
+                    <span className="font-bold text-gray-800 text-sm leading-tight">{category}</span>
+                    <Badge className={`${getCategoryColor(category)} font-bold text-xs px-3 py-1`}>{percentage}%</Badge>
                   </div>
-                  <p className="text-sm text-gray-500">{count} articles today</p>
+                  <div className="flex items-baseline space-x-2">
+                    <p className="text-2xl font-bold text-gray-900">{count}</p>
+                    <p className="text-sm text-gray-500">articles</p>
+                  </div>
+                  <div className="w-full bg-gray-100 rounded-full h-2.5 overflow-hidden">
+                    <div 
+                      className={`h-full ${getCategoryColor(category)} transition-all duration-700 ease-out rounded-full`}
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
                 </div>
               );
             })}
@@ -266,23 +282,27 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Top Trends */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <TrendingUp className="h-5 w-5" />
+        <Card className="border-l-4 border-l-green-500">
+          <CardHeader className="bg-gradient-to-r from-green-50 to-emerald-50">
+            <CardTitle className="flex items-center space-x-3">
+              <div className="h-10 w-10 rounded-xl bg-green-600 flex items-center justify-center shadow-lg">
+                <TrendingUp className="h-6 w-6 text-white" />
+              </div>
               <span>Top Trends</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
+            <div className="space-y-3">
               {trends?.map((trend: Trend, index: number) => (
-                <div key={trend.id} className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <span className="text-lg font-bold text-gray-400">#{index + 1}</span>
-                    <div>
-                      <p className="font-medium text-gray-900">{trend.topic}</p>
-                      <p className="text-sm text-gray-500">
-                        {trend.article_count} articles · Score: {trend.trending_score.toFixed(1)}
+                <div key={trend.id} className="flex items-center justify-between p-4 rounded-lg hover:bg-gray-50 transition-colors border border-gray-100">
+                  <div className="flex items-center space-x-4 flex-1">
+                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-green-500 to-emerald-600 text-white font-bold text-sm shadow-md">
+                      {index + 1}
+                    </div>
+                    <div className="flex-1">
+                      <p className="font-semibold text-gray-900">{trend.topic}</p>
+                      <p className="text-sm text-gray-500 mt-1">
+                        <span className="font-medium">{trend.article_count}</span> articles · Score: <span className="font-medium">{trend.trending_score.toFixed(1)}</span>
                       </p>
                     </div>
                   </div>
@@ -292,38 +312,40 @@ export default function Dashboard() {
                 </div>
               ))}
               {(!trends || trends.length === 0) && (
-                <p className="text-gray-500 text-center py-4">No trends available yet</p>
+                <p className="text-gray-500 text-center py-8">No trends available yet</p>
               )}
             </div>
           </CardContent>
         </Card>
 
         {/* Recent Alerts */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center space-x-2">
-              <AlertTriangle className="h-5 w-5" />
+        <Card className="border-l-4 border-l-orange-500">
+          <CardHeader className="bg-gradient-to-r from-orange-50 to-amber-50">
+            <CardTitle className="flex items-center space-x-3">
+              <div className="h-10 w-10 rounded-xl bg-orange-600 flex items-center justify-center shadow-lg">
+                <AlertTriangle className="h-6 w-6 text-white" />
+              </div>
               <span>Recent Alerts</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
+            <div className="space-y-3">
               {alerts?.map((alert: Alert) => (
-                <div key={alert.id} className="border-l-4 border-orange-500 pl-4 py-2">
+                <div key={alert.id} className="border-l-4 border-orange-400 bg-orange-50/30 rounded-r-lg pl-4 pr-4 py-3 hover:bg-orange-50/50 transition-colors">
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
-                      <p className="font-medium text-gray-900">{alert.title}</p>
-                      <p className="text-sm text-gray-600 mt-1">{alert.description}</p>
-                      <p className="text-xs text-gray-400 mt-2">{formatDate(alert.created_at)}</p>
+                      <p className="font-semibold text-gray-900">{alert.title}</p>
+                      <p className="text-sm text-gray-600 mt-1.5">{alert.description}</p>
+                      <p className="text-xs text-gray-500 mt-2 font-medium">{formatDate(alert.created_at)}</p>
                     </div>
-                    <Badge variant={alert.severity === 'critical' ? 'danger' : alert.severity === 'high' ? 'warning' : 'default'}>
+                    <Badge variant={alert.severity === 'critical' ? 'danger' : alert.severity === 'high' ? 'warning' : 'default'} className="ml-3">
                       {alert.severity}
                     </Badge>
                   </div>
                 </div>
               ))}
               {(!alerts || alerts.length === 0) && (
-                <p className="text-gray-500 text-center py-4">No alerts yet</p>
+                <p className="text-gray-500 text-center py-8">No alerts yet</p>
               )}
             </div>
           </CardContent>
@@ -331,20 +353,22 @@ export default function Dashboard() {
       </div>
 
       {/* Recent Articles */}
-      <Card>
-        <CardHeader>
+      <Card className="border-l-4 border-l-purple-500">
+        <CardHeader className="bg-gradient-to-r from-purple-50 to-indigo-50">
           <CardTitle className="flex items-center justify-between">
-            <span className="flex items-center space-x-2">
-              <Newspaper className="h-5 w-5" />
+            <div className="flex items-center space-x-3">
+              <div className="h-10 w-10 rounded-xl bg-purple-600 flex items-center justify-center shadow-lg">
+                <Newspaper className="h-6 w-6 text-white" />
+              </div>
               <span>Recent Articles</span>
-            </span>
-            <Link href="/articles" className="text-sm text-blue-600 hover:underline">
-              View all
+            </div>
+            <Link href="/articles" className="text-sm font-semibold text-blue-600 hover:text-blue-700 hover:underline transition-colors">
+              View all →
             </Link>
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {articles?.map((article: ArticleWithAnalysis) => {
               const analysis = article.article_analysis?.[0];
               return (
@@ -353,26 +377,26 @@ export default function Dashboard() {
                   href={article.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="block border border-gray-200 rounded-lg p-4 hover:shadow-md transition-shadow"
+                  className="group block border-2 border-gray-100 rounded-xl p-5 hover:shadow-xl hover:border-purple-200 hover:-translate-y-1 transition-all duration-300 bg-white"
                 >
-                  <div className="flex items-start justify-between mb-2">
+                  <div className="flex items-start justify-between mb-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Badge variant="secondary" className="text-xs">
+                      <Badge variant="secondary" className="text-xs font-semibold">
                         {article.source}
                       </Badge>
                       {article.category && (
-                        <Badge className={getCategoryColor(article.category)}>
+                        <Badge className={`${getCategoryColor(article.category)} text-xs`}>
                           {article.category}
                         </Badge>
                       )}
                     </div>
                     {analysis && (
-                      <Badge className={getSentimentColor(analysis.sentiment)}>
+                      <Badge className={`${getSentimentColor(analysis.sentiment)} font-semibold`}>
                         {analysis.sentiment}
                       </Badge>
                     )}
                   </div>
-                  <h3 className="font-medium text-gray-900 line-clamp-2 mb-2">
+                  <h3 className="font-bold text-gray-900 line-clamp-2 mb-3 group-hover:text-purple-700 transition-colors">
                     {article.title}
                   </h3>
                   {analysis?.summary && (

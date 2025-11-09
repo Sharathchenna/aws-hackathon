@@ -171,18 +171,42 @@ export default function Dashboard() {
     },
   });
 
-  // Fetch recent alerts
+  // Fetch recent alerts with related articles
   const { data: alerts } = useQuery<Alert[]>({
     queryKey: ['recent-alerts'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('alerts')
-        .select('*')
+        .select(`
+          *,
+          related_articles_data:articles!inner(
+            id,
+            title,
+            url,
+            source,
+            published_at
+          )
+        `)
         .order('created_at', { ascending: false })
         .limit(5);
 
       if (error) throw error;
-      return data || [];
+
+      // Fetch articles separately if the join doesn't work
+      const alertsWithArticles = await Promise.all((data || []).map(async (alert) => {
+        if (alert.related_articles && alert.related_articles.length > 0) {
+          const { data: articles } = await supabase
+            .from('articles')
+            .select('id, title, url, source, published_at')
+            .in('id', alert.related_articles)
+            .limit(3);
+
+          return { ...alert, related_articles_data: articles || [] };
+        }
+        return { ...alert, related_articles_data: [] };
+      }));
+
+      return alertsWithArticles || [];
     },
   });
 
@@ -386,11 +410,17 @@ export default function Dashboard() {
                   const recentSentiment = metadata?.recent_sentiment || 0;
                   const baselineSentiment = metadata?.baseline_sentiment || 0;
 
+                  // Use the actionable insight from backend if available
+                  if (metadata?.actionable_insight) {
+                    interpretation = metadata.actionable_insight;
+                  } else {
+                    // Fallback to basic interpretation
+                    interpretation = `Sentiment shifted from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}.`;
+                  }
+
                   if (direction === 'positive') {
-                    interpretation = `Sentiment improved from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}. This suggests improving perception around ${entityName}.`;
                     sentimentBadge = { label: '↑ Improving', color: 'bg-green-100 text-green-800 border-green-200' };
                   } else {
-                    interpretation = `Sentiment declined from ${baselineSentiment.toFixed(2)} to ${recentSentiment.toFixed(2)}. This indicates deteriorating perception around ${entityName}, requiring attention.`;
                     sentimentBadge = { label: '↓ Declining', color: 'bg-red-100 text-red-800 border-red-200' };
                   }
                 }
@@ -420,6 +450,83 @@ export default function Dashboard() {
                         <div className="bg-blue-50 border border-blue-200 rounded-md p-2.5">
                           <p className="text-xs font-semibold text-blue-900 mb-1">WHY THIS MATTERS:</p>
                           <p className="text-xs text-blue-900 leading-relaxed">{interpretation}</p>
+                        </div>
+                      )}
+
+                      {/* WHY IT'S HAPPENING - Show reasons */}
+                      {metadata?.reasons && metadata.reasons.length > 0 && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-md p-2.5">
+                          <p className="text-xs font-semibold text-amber-900 mb-2">🔍 WHY THIS IS HAPPENING:</p>
+                          <ul className="space-y-1">
+                            {metadata.reasons.map((reason: string, idx: number) => (
+                              <li key={idx} className="text-xs text-amber-900 leading-relaxed flex items-start">
+                                <span className="mr-1.5">•</span>
+                                <span>{reason}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Related Themes */}
+                      {metadata?.themes && metadata.themes.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-gray-700 mb-1.5">Related Topics:</p>
+                          <div className="flex flex-wrap gap-1">
+                            {metadata.themes.map((theme: string, idx: number) => (
+                              <span key={idx} className="text-xs px-2 py-0.5 bg-purple-50 text-purple-700 rounded-full border border-purple-200">
+                                {theme}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Related Articles - Show the actual news */}
+                      {metadata?.top_articles && metadata.top_articles.length > 0 && (
+                        <div className="bg-gray-50 border border-gray-200 rounded-md p-2.5">
+                          <p className="text-xs font-semibold text-gray-900 mb-2">📰 KEY ARTICLES:</p>
+                          <div className="space-y-2">
+                            {metadata.top_articles.map((article: any, idx: number) => (
+                              <a
+                                key={idx}
+                                href={article.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="block hover:bg-white p-1.5 rounded transition-colors"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex-1">
+                                    <p className="text-xs font-medium text-gray-900 hover:text-blue-600 leading-tight">
+                                      {article.title}
+                                    </p>
+                                    <p className="text-xs text-gray-600 mt-0.5">
+                                      {article.source} · {article.sentiment}
+                                    </p>
+                                  </div>
+                                  <span className={`text-xs px-1.5 py-0.5 rounded whitespace-nowrap ${
+                                    article.sentiment === 'positive' ? 'bg-green-100 text-green-700' :
+                                    article.sentiment === 'negative' ? 'bg-red-100 text-red-700' :
+                                    'bg-gray-100 text-gray-700'
+                                  }`}>
+                                    {article.sentiment_score > 0 ? '+' : ''}{article.sentiment_score.toFixed(2)}
+                                  </span>
+                                </div>
+                              </a>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Recommendation */}
+                      {metadata?.recommendation && (
+                        <div className={`border-l-4 rounded-r-md p-2.5 ${
+                          direction === 'positive'
+                            ? 'bg-green-50 border-green-500'
+                            : 'bg-red-50 border-red-500'
+                        }`}>
+                          <p className="text-xs font-semibold text-gray-900 mb-1">💡 RECOMMENDED ACTION:</p>
+                          <p className="text-xs text-gray-800 leading-relaxed">{metadata.recommendation}</p>
                         </div>
                       )}
 

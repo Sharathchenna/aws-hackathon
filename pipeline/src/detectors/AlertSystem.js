@@ -130,7 +130,7 @@ export class AlertSystem {
 
   /**
    * Detect sentiment shifts for entities
-   * Compare 24h average vs 7-day baseline
+   * Compare 24h average vs 7-day baseline with full context
    */
   async detectSentimentShifts() {
     try {
@@ -139,6 +139,8 @@ export class AlertSystem {
       const now = new Date();
       const oneDayAgo = new Date(now.getTime() - 24 * 60 * 60 * 1000);
       const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+      logger.debug(`Analyzing sentiment from ${sevenDaysAgo.toISOString()} to ${now.toISOString()}`);
 
       // Get entities mentioned in last 7 days
       const { data: recentEntities, error: entitiesError } = await supabase
@@ -153,21 +155,21 @@ export class AlertSystem {
         return [];
       }
 
-      // Get articles for these entities within 7 days
+      // Get articles for these entities within 7 days (with full details)
       const articleIds = [...new Set(recentEntities.map(e => e.article_id))];
       const { data: articles, error: articlesError } = await supabase
         .from('articles')
-        .select('id, published_at')
+        .select('id, title, url, source, published_at, category')
         .in('id', articleIds)
         .gte('published_at', sevenDaysAgo.toISOString());
 
       if (articlesError) throw articlesError;
 
-      // Get analysis for these articles
+      // Get analysis for these articles (with summaries and themes)
       const relevantArticleIds = (articles || []).map(a => a.id);
       const { data: analyses, error: analysesError } = await supabase
         .from('article_analysis')
-        .select('article_id, sentiment_score')
+        .select('article_id, sentiment_score, sentiment, summary, themes, key_points')
         .in('article_id', relevantArticleIds);
 
       if (analysesError) throw analysesError;
@@ -183,7 +185,7 @@ export class AlertSystem {
         analysisMap.set(analysis.article_id, analysis);
       });
 
-      // Group by entity and calculate sentiments
+      // Group by entity and calculate sentiments with full context
       const entitySentiments = new Map();
 
       recentEntities.forEach(entity => {
@@ -204,14 +206,35 @@ export class AlertSystem {
             name: entity.entity_name,
             type: entity.entity_type,
             recent: [],
-            baseline: []
+            baseline: [],
+            recentArticles: [],
+            recentArticleDetails: [],
+            allThemes: new Set()
           });
         }
 
         const data = entitySentiments.get(key);
 
+        // Add themes
+        if (analysis.themes) {
+          analysis.themes.forEach(theme => data.allThemes.add(theme));
+        }
+
         if (publishedAt >= oneDayAgo) {
           data.recent.push(sentimentScore);
+          data.recentArticles.push(entity.article_id);
+          data.recentArticleDetails.push({
+            id: article.id,
+            title: article.title,
+            url: article.url,
+            source: article.source,
+            sentiment: analysis.sentiment,
+            sentiment_score: sentimentScore,
+            summary: analysis.summary,
+            key_points: analysis.key_points,
+            published_at: article.published_at,
+            category: article.category
+          });
         }
         data.baseline.push(sentimentScore);
       });
@@ -233,12 +256,44 @@ export class AlertSystem {
           const severity = shift > 0.5 ? 'critical' : 'medium';
           const direction = recentAvg > baselineAvg ? 'positive' : 'negative';
 
+          // Generate actionable intelligence
+          const themes = Array.from(data.allThemes).slice(0, 5);
+          const topArticles = data.recentArticleDetails
+            .sort((a, b) => Math.abs(b.sentiment_score) - Math.abs(a.sentiment_score))
+            .slice(0, 3);
+
+          // Generate reason summary from articles
+          const reasons = topArticles
+            .map(a => a.key_points?.[0] || a.summary)
+            .filter(Boolean)
+            .slice(0, 3);
+
+          // Generate actionable recommendations
+          let actionableInsight = '';
+          if (direction === 'positive') {
+            if (data.type === 'PERSON') {
+              actionableInsight = `${data.name} is gaining positive momentum. Key drivers: ${reasons.join('; ')}. Recommendation: Monitor for policy initiatives, public statements, or strategic moves to capitalize on positive sentiment.`;
+            } else if (data.type === 'ORGANIZATION') {
+              actionableInsight = `${data.name} showing improved market sentiment. Drivers: ${reasons.join('; ')}. Recommendation: Assess investment opportunities, partnership potential, or competitive positioning changes.`;
+            } else {
+              actionableInsight = `Positive shift detected for ${data.name}. Drivers: ${reasons.join('; ')}. Recommendation: Evaluate strategic implications and potential opportunities.`;
+            }
+          } else {
+            if (data.type === 'PERSON') {
+              actionableInsight = `${data.name} facing negative sentiment shift. Concerns: ${reasons.join('; ')}. Recommendation: URGENT - Review for reputational risks, policy backlash, or strategic vulnerabilities requiring immediate response.`;
+            } else if (data.type === 'ORGANIZATION') {
+              actionableInsight = `${data.name} experiencing declining sentiment. Issues: ${reasons.join('; ')}. Recommendation: CRITICAL - Assess financial exposure, competitive threats, and potential regulatory/legal risks. Consider defensive positioning.`;
+            } else {
+              actionableInsight = `Negative trend detected for ${data.name}. Concerns: ${reasons.join('; ')}. Recommendation: Immediate review of risk exposure and mitigation strategies required.`;
+            }
+          }
+
           const alert = {
             alert_type: 'sentiment_shift',
             title: `Sentiment Shift: ${data.name}`,
             description: `${data.name} sentiment shifted ${direction} by ${(shift * 100).toFixed(0)}% in last 24h`,
             severity,
-            related_articles: [],
+            related_articles: data.recentArticles || [],
             metadata: {
               entity_name: data.name,
               entity_type: data.type,
@@ -247,7 +302,12 @@ export class AlertSystem {
               shift: parseFloat(shift.toFixed(2)),
               direction,
               recent_mentions: data.recent.length,
-              total_mentions: data.baseline.length
+              total_mentions: data.baseline.length,
+              themes: themes,
+              top_articles: topArticles,
+              reasons: reasons,
+              actionable_insight: actionableInsight,
+              recommendation: actionableInsight.split('Recommendation: ')[1] || actionableInsight
             }
           };
 

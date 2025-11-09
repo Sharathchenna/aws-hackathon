@@ -71,6 +71,10 @@ Content: ${(article.content || article.description || '').substring(0, 3000)}`;
       logger.debug(`Analyzing article: ${article.id} - ${article.title}`);
 
       const analysis = await this.analyzeArticle(article);
+      const sentimentScore = Number(analysis.sentiment_score ?? 0);
+      analysis.sentiment_score = Number.isFinite(sentimentScore)
+        ? Math.max(-1, Math.min(1, sentimentScore))
+        : 0;
 
       // Store analysis
       const { error: analysisError } = await supabase
@@ -91,13 +95,13 @@ Content: ${(article.content || article.description || '').substring(0, 3000)}`;
         const entities = analysis.entities.map(e => ({
           article_id: article.id,
           entity_type: e.type,
-          entity_name: e.name,
-          relevance_score: e.relevance_score || 0.5
+          entity_name: e.name?.trim() || 'Unknown',
+          relevance_score: Number(e.relevance_score ?? 0.5)
         }));
 
         const { error: entitiesError } = await supabase
           .from('entities')
-          .insert(entities);
+          .upsert(entities, { onConflict: 'article_id,entity_name,entity_type' });
 
         if (entitiesError && entitiesError.code !== '23505') { // Ignore duplicate errors
           logger.warn(`Error storing entities for article ${article.id}:`, entitiesError.message);

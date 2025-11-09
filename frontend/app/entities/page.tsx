@@ -37,7 +37,9 @@ export default function EntitiesPage() {
 
       data?.forEach((entity: any) => {
         const key = `${entity.entity_name}:${entity.entity_type}`;
-        const sentimentScore = entity.articles?.article_analysis?.[0]?.sentiment_score || 0;
+        const sentimentScore = Number(entity.articles?.article_analysis?.[0]?.sentiment_score ?? 0);
+
+        if (!Number.isFinite(sentimentScore)) return;
 
         if (!entityMap.has(key)) {
           entityMap.set(key, {

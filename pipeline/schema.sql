@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS entities (
 CREATE INDEX IF NOT EXISTS idx_entities_article ON entities(article_id);
 CREATE INDEX IF NOT EXISTS idx_entities_name ON entities(entity_name);
 CREATE INDEX IF NOT EXISTS idx_entities_type ON entities(entity_type);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_entities_article_entity ON entities(article_id, entity_name, entity_type);
 
 -- Table: trends
 CREATE TABLE IF NOT EXISTS trends (
@@ -130,3 +131,43 @@ $$ LANGUAGE plpgsql;
 
 -- Grant execute permission
 GRANT EXECUTE ON FUNCTION cleanup_old_articles() TO service_role;
+
+-- Helper: get top entities for the current day
+CREATE OR REPLACE FUNCTION get_top_entities_today(limit_count integer DEFAULT 10)
+RETURNS TABLE (
+  entity_name TEXT,
+  entity_type TEXT,
+  mention_count BIGINT
+) AS $$
+  SELECT
+    entity_name,
+    entity_type,
+    COUNT(*)::BIGINT AS mention_count
+  FROM entities
+  WHERE created_at::date = CURRENT_DATE
+  GROUP BY entity_name, entity_type
+  ORDER BY COUNT(*) DESC
+  LIMIT limit_count;
+$$ LANGUAGE sql;
+
+GRANT EXECUTE ON FUNCTION get_top_entities_today(integer) TO anon, authenticated, service_role;
+
+-- Helper: mark alert as read without exposing service key
+CREATE OR REPLACE FUNCTION mark_alert_as_read(alert_id uuid)
+RETURNS alerts
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  updated_alert alerts;
+BEGIN
+  UPDATE alerts
+  SET is_read = TRUE
+  WHERE id = mark_alert_as_read.alert_id
+  RETURNING * INTO updated_alert;
+
+  RETURN updated_alert;
+END;
+$$ LANGUAGE plpgsql;
+
+GRANT EXECUTE ON FUNCTION mark_alert_as_read(uuid) TO anon, authenticated;

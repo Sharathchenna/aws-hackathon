@@ -72,10 +72,12 @@ export class AlertSystem {
           if (sources.size >= 2) {
             // This is potentially breaking news
             const sentimentScores = themeArticles
-              .map(a => a.article_analysis?.[0]?.sentiment_score || 0)
-              .filter(Boolean);
+              .map(a => Number(a.article_analysis?.[0]?.sentiment_score ?? 0))
+              .filter(score => Number.isFinite(score));
 
-            const avgSentiment = sentimentScores.reduce((a, b) => a + b, 0) / sentimentScores.length;
+            const avgSentiment = sentimentScores.length > 0
+              ? sentimentScores.reduce((a, b) => a + b, 0) / sentimentScores.length
+              : 0;
             const severity = Math.abs(avgSentiment) > 0.6 ? 'high' : 'medium';
 
             const alert = {
@@ -160,9 +162,9 @@ export class AlertSystem {
       recentEntities.forEach(entity => {
         const key = `${entity.entity_name}:${entity.entity_type}`;
         const publishedAt = new Date(entity.articles.published_at);
-        const sentimentScore = entity.articles.article_analysis?.[0]?.sentiment_score;
+        const sentimentScore = Number(entity.articles.article_analysis?.[0]?.sentiment_score);
 
-        if (sentimentScore === undefined || sentimentScore === null) return;
+        if (!Number.isFinite(sentimentScore)) return;
 
         if (!entitySentiments.has(key)) {
           entitySentiments.set(key, {

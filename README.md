@@ -73,7 +73,7 @@ npm run dev
 
 ## 📊 Features
 
-- ✅ Multi-source news aggregation (NewsAPI, Guardian, RSS)
+- ✅ Multi-source news aggregation (NewsAPI, Guardian, NewsData.io, curated RSS)
 - ✅ AI-powered sentiment analysis
 - ✅ Entity extraction (people, organizations, locations)
 - ✅ Trend detection with scoring
@@ -139,6 +139,9 @@ SUPABASE_SERVICE_KEY=your-service-key
 NEWSAPI_KEY=your-newsapi-key
 GUARDIAN_API_KEY=your-guardian-key
 OPENAI_API_KEY=your-openai-key
+NEWSDATA_API_KEY=optional-newsdata-key
+RSS_FEEDS=comma-separated custom RSS feeds (optional)
+MAX_ARTICLES_PER_RUN=40
 ```
 
 ### Frontend (.env.local)

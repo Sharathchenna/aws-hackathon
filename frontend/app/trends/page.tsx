@@ -9,6 +9,12 @@ import { TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'];
+const SENTIMENT_COLORS = ['#10b981', '#9ca3af', '#ef4444'];
+
+const toNumber = (value: unknown, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
 
 export default function TrendsPage() {
   const { data: trends, isLoading } = useQuery<Trend[]>({
@@ -23,7 +29,11 @@ export default function TrendsPage() {
         .limit(20);
 
       if (error) throw error;
-      return data || [];
+      return (data || []).map((trend: Trend | (Trend & Record<string, unknown>)) => ({
+        ...trend,
+        trending_score: toNumber((trend as any).trending_score),
+        sentiment_avg: toNumber((trend as any).sentiment_avg)
+      }));
     },
   });
 
@@ -97,7 +107,7 @@ export default function TrendsPage() {
                   dataKey="value"
                 >
                   {sentimentData.map((entry: { name: string; value: number }, index: number) => (
-                    <Cell key={`cell-${index}`} fill={['#10b981', '#gray', '#ef4444'][index]} />
+                    <Cell key={`cell-${index}`} fill={SENTIMENT_COLORS[index]} />
                   ))}
                 </Pie>
                 <Tooltip />

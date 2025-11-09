@@ -27,10 +27,9 @@ export default function AlertsPage() {
 
   const markAsReadMutation = useMutation({
     mutationFn: async (alertId: string) => {
-      const { error } = await supabase
-        .from('alerts')
-        .update({ is_read: true })
-        .eq('id', alertId);
+      const { error } = await supabase.rpc('mark_alert_as_read', {
+        alert_id: alertId,
+      });
 
       if (error) throw error;
     },

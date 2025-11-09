@@ -16,6 +16,11 @@ const NEWSLETTER_CATEGORIES = (process.env.NEXT_PUBLIC_NEWSLETTER_CATEGORIES || 
   .map((category: string) => category.trim())
   .filter(Boolean);
 
+const toNumber = (value: unknown, fallback = 0) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : fallback;
+};
+
 type CategoryRow = {
   id: string;
   category: string | null;
@@ -157,7 +162,11 @@ export default function Dashboard() {
         .limit(5);
 
       if (error) throw error;
-      return data || [];
+      return (data || []).map((trend: Trend | (Trend & Record<string, unknown>)) => ({
+        ...trend,
+        trending_score: toNumber((trend as any).trending_score),
+        sentiment_avg: toNumber((trend as any).sentiment_avg)
+      }));
     },
   });
 

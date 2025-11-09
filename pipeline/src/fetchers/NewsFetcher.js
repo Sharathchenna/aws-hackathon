@@ -7,13 +7,45 @@ import Parser from 'rss-parser';
 import { supabase } from '../utils/supabase.js';
 import logger from '../utils/logger.js';
 
+const DEFAULT_RSS_FEEDS = [
+  'https://feeds.bbci.co.uk/news/world/rss.xml',
+  'https://feeds.bbci.co.uk/news/business/rss.xml',
+  'https://rss.cnn.com/rss/edition_world.rss',
+  'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml',
+  'https://feeds.reuters.com/reuters/businessNews',
+  'https://www.theguardian.com/world/rss',
+  'https://www.aljazeera.com/xml/rss/all.xml',
+  'https://feeds.a.dj.com/rss/RSSWorldNews.xml',
+  'https://www.cnbc.com/id/100003114/device/rss/rss.html',
+  'https://feeds.feedburner.com/TechCrunch/'
+];
+
+const NEWSAPI_TOPIC_QUERIES = [
+  'technology OR artificial intelligence OR software',
+  'finance OR markets OR economy OR business',
+  'politics OR election OR government OR policy',
+  'climate OR environment OR energy',
+  'security OR geopolitics OR defense'
+];
+
 export class NewsFetcher {
   constructor() {
     this.newsApiKey = process.env.NEWSAPI_KEY;
     this.guardianApiKey = process.env.GUARDIAN_API_KEY;
-    this.rssFeeds = (process.env.RSS_FEEDS || '').split(',').filter(Boolean);
-    this.maxArticlesPerRun = parseInt(process.env.MAX_ARTICLES_PER_RUN || '17');
-    this.rssParser = new Parser();
+    this.newsDataApiKey = process.env.NEWSDATA_API_KEY;
+    this.rssFeeds = (process.env.RSS_FEEDS || DEFAULT_RSS_FEEDS.join(','))
+      .split(',')
+      .map(feed => feed.trim())
+      .filter(Boolean);
+    this.maxArticlesPerRun = parseInt(process.env.MAX_ARTICLES_PER_RUN || '40');
+    this.rssParser = new Parser({
+      timeout: 10000,
+      requestOptions: {
+        headers: {
+          'User-Agent': 'NewsIntelligenceAgent/1.0 (+https://news-intel.local)'
+        }
+      }
+    });
   }
 
   /**
@@ -95,38 +127,81 @@ export class NewsFetcher {
   }
 
   /**
-   * Fetch news from RSS feeds
+   * Fetch curated RSS feeds
    */
-  async fetchFromRSS(feedUrls = this.rssFeeds, limit = 5) {
+  async fetchFromRSS(feedUrls = this.rssFeeds, limit = 6) {
     if (!feedUrls || feedUrls.length === 0) {
       logger.warn('No RSS feeds configured, skipping RSS fetch');
       return [];
     }
 
-    const articles = [];
+    const rssArticles = [];
 
     for (const feedUrl of feedUrls) {
       try {
-        const feed = await this.rssParser.parseURL(feedUrl);
-        const feedArticles = feed.items.slice(0, limit).map(item => ({
-          title: item.title,
-          description: item.contentSnippet || item.content,
-          content: item.content || item.contentSnippet,
-          url: item.link,
-          source: `RSS:${feed.title}`,
-          author: item.creator || item.author,
-          published_at: item.pubDate || item.isoDate,
-          image_url: item.enclosure?.url,
-          category: this.inferCategory(item.title, item.contentSnippet)
-        }));
+        const trimmedUrl = feedUrl.trim();
+        const feed = await this.rssParser.parseURL(trimmedUrl);
+        const feedArticles = feed.items
+          .slice(0, limit)
+          .map(item => ({
+            title: item.title,
+            description: item.contentSnippet || item.content || item.summary,
+            content: item.content || item['content:encoded'] || item.summary || item.contentSnippet,
+            url: item.link,
+            source: `RSS:${feed.title || new URL(trimmedUrl).hostname}`,
+            author: item.creator || item.author,
+            published_at: item.pubDate || item.isoDate,
+            image_url: item.enclosure?.url,
+            category: this.inferCategory(item.title, item.contentSnippet || item.summary)
+          }));
 
-        articles.push(...feedArticles);
+        rssArticles.push(...feedArticles);
       } catch (error) {
-        logger.error(`RSS feed fetch error (${feedUrl}):`, error.message);
+        logger.warn(`RSS feed fetch error (${feedUrl}): ${error.message}`);
       }
     }
 
-    return articles;
+    logger.info(`Fetched ${rssArticles.length} articles from ${feedUrls.length} RSS feeds`);
+    return rssArticles;
+  }
+
+  /**
+   * Fetch from NewsData.io (optional API)
+   */
+  async fetchFromNewsData(categories = ['top', 'business', 'technology'], limit = 10) {
+    if (!this.newsDataApiKey) {
+      logger.info('NewsData API key not configured, skipping NewsData fetch');
+      return [];
+    }
+
+    try {
+      const url = 'https://newsdata.io/api/1/news';
+      const params = {
+        apikey: this.newsDataApiKey,
+        category: categories.join(','),
+        language: 'en',
+        country: 'us',
+        size: limit
+      };
+
+      const response = await axios.get(url, { params });
+      const stories = response.data?.results || [];
+
+      return stories.map(article => ({
+        title: article.title,
+        description: article.description,
+        content: article.content,
+        url: article.link,
+        source: `NewsData:${article.source_id}`,
+        author: article.creator?.[0] || null,
+        published_at: article.pubDate,
+        image_url: article.image_url,
+        category: this.inferCategory(article.title, article.description || article.content)
+      }));
+    } catch (error) {
+      logger.error('NewsData fetch error:', error.message);
+      return [];
+    }
   }
 
   /**
@@ -190,24 +265,23 @@ export class NewsFetcher {
     logger.info('Starting news aggregation...');
 
     try {
-      // Fetch from all sources in parallel
-      const [newsApiArticles, guardianArticles, rssArticles] = await Promise.allSettled([
-        this.fetchFromNewsAPI('technology OR finance OR politics OR business', 6),
-        this.fetchFromGuardian('world|business|technology', 6),
-        this.fetchFromRSS(this.rssFeeds, 5)
-      ]);
+      const fetchJobs = [
+        ...NEWSAPI_TOPIC_QUERIES.map(query => this.fetchFromNewsAPI(query, 6)),
+        this.fetchFromGuardian('world|business|technology|environment', 8),
+        this.fetchFromRSS(this.rssFeeds, 6),
+        this.fetchFromNewsData()
+      ];
 
+      const settledResults = await Promise.allSettled(fetchJobs);
       const allArticles = [];
 
-      if (newsApiArticles.status === 'fulfilled') {
-        allArticles.push(...newsApiArticles.value);
-      }
-      if (guardianArticles.status === 'fulfilled') {
-        allArticles.push(...guardianArticles.value);
-      }
-      if (rssArticles.status === 'fulfilled') {
-        allArticles.push(...rssArticles.value);
-      }
+      settledResults.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          allArticles.push(...result.value);
+        } else {
+          logger.warn(`Source fetch #${index + 1} failed: ${result.reason?.message || result.reason}`);
+        }
+      });
 
       logger.info(`Fetched ${allArticles.length} total articles from all sources`);
 

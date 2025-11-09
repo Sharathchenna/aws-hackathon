@@ -122,18 +122,30 @@ class PipelineOrchestrator {
       });
 
       // Get top entities
-      const { data: topEntities, error: entitiesError } = await supabase
-        .rpc('get_top_entities_today')
-        .limit(10);
+      let topEntities = [];
+      try {
+        const { data: entityData, error: entitiesError } = await supabase
+          .rpc('get_top_entities_today', { limit_count: 10 });
+
+        if (entitiesError) throw entitiesError;
+        topEntities = entityData || [];
+      } catch (entitiesError) {
+        logger.warn('Could not fetch top entities for summary:', entitiesError.message);
+      }
 
       // Get top themes from trends
-      const topThemes = await this.trendDetector.getTopTrends(today, 10);
+      let topThemes = [];
+      try {
+        topThemes = await this.trendDetector.getTopTrends(today, 10);
+      } catch (trendError) {
+        logger.warn('Could not fetch top themes for summary:', trendError.message);
+      }
 
       const summary = {
         date: today,
         total_articles: articles?.length || 0,
         sentiment_breakdown: sentimentBreakdown,
-        top_entities: topEntities || [],
+        top_entities: topEntities,
         top_themes: topThemes.map(t => ({
           topic: t.topic,
           count: t.article_count,

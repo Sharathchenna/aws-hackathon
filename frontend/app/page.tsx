@@ -175,38 +175,53 @@ export default function Dashboard() {
   const { data: alerts } = useQuery<Alert[]>({
     queryKey: ['recent-alerts'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      // First, fetch all alerts
+      const { data: alertsData, error } = await supabase
         .from('alerts')
-        .select(`
-          *,
-          related_articles_data:articles!inner(
-            id,
-            title,
-            url,
-            source,
-            published_at
-          )
-        `)
+        .select('*')
         .order('created_at', { ascending: false })
         .limit(5);
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching alerts:', error);
+        throw error;
+      }
 
-      // Fetch articles separately if the join doesn't work
-      const alertsWithArticles = await Promise.all((data || []).map(async (alert) => {
-        if (alert.related_articles && alert.related_articles.length > 0) {
-          const { data: articles } = await supabase
-            .from('articles')
-            .select('id, title, url, source, published_at')
-            .in('id', alert.related_articles)
-            .limit(3);
+      if (!alertsData || alertsData.length === 0) {
+        return [];
+      }
 
-          return { ...alert, related_articles_data: articles || [] };
-        }
-        return { ...alert, related_articles_data: [] };
-      }));
+      // Then fetch related articles for each alert
+      const alertsWithArticles = await Promise.all(
+        alertsData.map(async (alert) => {
+          if (alert.related_articles && alert.related_articles.length > 0) {
+            try {
+              const { data: articles } = await supabase
+                .from('articles')
+                .select('id, title, url, source, published_at')
+                .in('id', alert.related_articles)
+                .limit(3);
 
-      return alertsWithArticles || [];
+              return {
+                ...alert,
+                related_articles_data: articles || []
+              };
+            } catch (err) {
+              console.error('Error fetching related articles:', err);
+              return {
+                ...alert,
+                related_articles_data: []
+              };
+            }
+          }
+          return {
+            ...alert,
+            related_articles_data: []
+          };
+        })
+      );
+
+      return alertsWithArticles;
     },
   });
 

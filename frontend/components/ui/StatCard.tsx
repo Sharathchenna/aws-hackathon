@@ -15,52 +15,63 @@ interface StatCardProps {
 export function StatCard({ title, value, icon: Icon, trend, color = 'blue' }: StatCardProps) {
   const colorClasses = {
     blue: {
-      bg: 'bg-blue-50',
-      icon: 'text-blue-600',
-      border: 'border-blue-100'
+      bg: 'bg-blue-500/10',
+      icon: 'text-blue-400',
+      border: 'border-blue-500/20',
+      glow: 'shadow-blue-500/20'
     },
     green: {
-      bg: 'bg-green-50',
-      icon: 'text-green-600',
-      border: 'border-green-100'
+      bg: 'bg-emerald-500/10',
+      icon: 'text-emerald-400',
+      border: 'border-emerald-500/20',
+      glow: 'shadow-emerald-500/20'
     },
     red: {
-      bg: 'bg-red-50',
-      icon: 'text-red-600',
-      border: 'border-red-100'
+      bg: 'bg-red-500/10',
+      icon: 'text-red-400',
+      border: 'border-red-500/20',
+      glow: 'shadow-red-500/20'
     },
     yellow: {
-      bg: 'bg-yellow-50',
-      icon: 'text-yellow-600',
-      border: 'border-yellow-100'
+      bg: 'bg-amber-500/10',
+      icon: 'text-amber-400',
+      border: 'border-amber-500/20',
+      glow: 'shadow-amber-500/20'
     },
     purple: {
-      bg: 'bg-purple-50',
-      icon: 'text-purple-600',
-      border: 'border-purple-100'
+      bg: 'bg-purple-500/10',
+      icon: 'text-purple-400',
+      border: 'border-purple-500/20',
+      glow: 'shadow-purple-500/20'
     },
   };
 
   const currentColor = colorClasses[color as keyof typeof colorClasses];
 
   return (
-    <Card className="overflow-hidden hover:-translate-y-1 transition-all duration-300">
-      <CardContent className="p-6">
+    <Card className="relative overflow-hidden hover:-translate-y-2 smooth-transition-slow group border-2 shadow-lg card-glow-hover">
+      <div className={`absolute inset-0 ${currentColor.bg} opacity-30 group-hover:opacity-50 smooth-transition`}></div>
+      
+      <CardContent className="relative z-10 p-7">
         <div className="flex items-center justify-between">
           <div className="flex-1">
-            <p className="text-sm font-semibold text-gray-600 uppercase tracking-wide">{title}</p>
-            <p className="text-4xl font-bold text-gray-900 mt-3">{value}</p>
+            <p className="text-sm font-bold text-muted-foreground uppercase tracking-wider mb-3">{title}</p>
+            <p className="text-5xl font-display font-bold text-foreground group-hover:scale-105 smooth-transition">{value}</p>
             {trend && (
-              <p className={`text-sm mt-3 font-medium ${trend.isPositive ? 'text-green-600' : 'text-red-600'}`}>
-                {trend.isPositive ? '+' : ''}{trend.value}% from yesterday
+              <p className={`text-sm mt-4 font-bold flex items-center space-x-1 ${trend.isPositive ? 'text-emerald-400' : 'text-red-400'}`}>
+                <span>{trend.isPositive ? '↗' : '↘'}</span>
+                <span>{trend.isPositive ? '+' : ''}{trend.value}% from yesterday</span>
               </p>
             )}
           </div>
-          <div className={`p-5 rounded-2xl ${currentColor.bg} border-2 ${currentColor.border}`}>
-            <Icon className={`h-8 w-8 ${currentColor.icon}`} />
+          <div className={`p-6 rounded-2xl ${currentColor.bg} border-2 ${currentColor.border} group-hover:shadow-2xl ${currentColor.glow} smooth-transition group-hover:scale-110 group-hover:rotate-3`}>
+            <Icon className={`h-9 w-9 ${currentColor.icon}`} />
           </div>
         </div>
       </CardContent>
+      
+      {/* Shimmer effect */}
+      <div className="absolute inset-0 shimmer opacity-0 group-hover:opacity-100"></div>
     </Card>
   );
 }

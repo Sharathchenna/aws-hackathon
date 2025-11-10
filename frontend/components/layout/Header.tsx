@@ -16,15 +16,15 @@ export function Header() {
   const pathname = usePathname();
 
   return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-50 shadow-sm">
+    <header className="bg-card/70 backdrop-blur-2xl border-b border-border/50 sticky top-0 z-50 shadow-2xl shadow-black/10">
       <div className="container mx-auto px-6">
-        <div className="flex items-center justify-between h-16">
+        <div className="flex items-center justify-between h-20">
           <div className="flex items-center space-x-10">
             <Link href="/" className="flex items-center space-x-3 group">
-              <div className="relative h-10 w-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center shadow-lg group-hover:shadow-xl transition-shadow">
+              <div className="relative h-11 w-11 rounded-2xl bg-gradient-to-br from-primary via-accent to-purple-500 flex items-center justify-center shadow-xl group-hover:shadow-2xl group-hover:shadow-primary/50 smooth-transition group-hover:scale-110 group-hover:rotate-3">
                 <Newspaper className="h-6 w-6 text-white" />
               </div>
-              <span className="text-xl font-bold text-gray-900">
+              <span className="text-2xl font-display font-bold text-foreground tracking-tight group-hover:text-gradient smooth-transition">
                 News Intelligence
               </span>
             </Link>
@@ -38,13 +38,13 @@ export function Header() {
                   <Link
                     key={item.name}
                     href={item.href}
-                    className={`flex items-center space-x-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 ${
+                    className={`flex items-center space-x-2 px-5 py-3 rounded-xl text-sm font-bold smooth-transition ${
                       isActive
-                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-md'
-                        : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50'
+                        ? 'bg-gradient-to-r from-primary via-accent to-purple-500 text-white shadow-lg shadow-primary/40 scale-105'
+                        : 'text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:scale-105'
                     }`}
                   >
-                    <Icon className="h-4 w-4" />
+                    <Icon className="h-5 w-5" />
                     <span>{item.name}</span>
                   </Link>
                 );

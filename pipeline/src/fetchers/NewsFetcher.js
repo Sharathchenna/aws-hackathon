@@ -8,16 +8,36 @@ import { supabase } from '../utils/supabase.js';
 import logger from '../utils/logger.js';
 
 const DEFAULT_RSS_FEEDS = [
+  // General News & Politics
   'https://feeds.bbci.co.uk/news/world/rss.xml',
   'https://feeds.bbci.co.uk/news/business/rss.xml',
   'https://rss.cnn.com/rss/edition_world.rss',
-  'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml',
-  'https://feeds.reuters.com/reuters/businessNews',
   'https://www.theguardian.com/world/rss',
   'https://www.aljazeera.com/xml/rss/all.xml',
   'https://feeds.a.dj.com/rss/RSSWorldNews.xml',
+  'https://feeds.reuters.com/reuters/businessNews',
   'https://www.cnbc.com/id/100003114/device/rss/rss.html',
-  'https://feeds.feedburner.com/TechCrunch/'
+  
+  // Technology News
+  'https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml',
+  'https://feeds.feedburner.com/TechCrunch/',
+  'https://www.theverge.com/rss/index.xml',
+  'https://feeds.arstechnica.com/arstechnica/index',
+  'https://www.wired.com/feed/rss',
+  'https://feeds.feedburner.com/venturebeat/SZYF',
+  'https://www.technologyreview.com/feed/',
+  'https://www.cnet.com/rss/news/',
+  'https://www.zdnet.com/news/rss.xml',
+  'https://www.engadget.com/rss.xml',
+  'https://techcrunch.com/feed/',
+  
+  // Business & Startups
+  'https://feeds.feedburner.com/businessinsider',
+  'https://www.forbes.com/innovation/feed/',
+  
+  // Science & Innovation
+  'https://feeds.bbci.co.uk/news/science_and_environment/rss.xml',
+  'https://www.sciencedaily.com/rss/top.xml'
 ];
 
 const NEWSAPI_TOPIC_QUERIES = [
@@ -37,7 +57,7 @@ export class NewsFetcher {
       .split(',')
       .map(feed => feed.trim())
       .filter(Boolean);
-    this.maxArticlesPerRun = parseInt(process.env.MAX_ARTICLES_PER_RUN || '40');
+    this.maxArticlesPerRun = parseInt(process.env.MAX_ARTICLES_PER_RUN || '60'); // Increased to accommodate more diverse sources
     this.rssParser = new Parser({
       timeout: 10000,
       requestOptions: {
@@ -211,11 +231,35 @@ export class NewsFetcher {
   inferCategory(title, description) {
     const text = `${title} ${description}`.toLowerCase();
 
-    if (text.match(/tech|ai|software|startup|apple|google|microsoft/i)) return 'technology';
-    if (text.match(/stock|market|economy|finance|trade|business/i)) return 'finance';
-    if (text.match(/politic|election|government|congress|senate/i)) return 'politics';
-    if (text.match(/health|medical|disease|vaccine|covid/i)) return 'health';
-    if (text.match(/sport|football|basketball|soccer|tennis/i)) return 'sports';
+    // Technology & Innovation (expanded)
+    if (text.match(/tech|ai|artificial intelligence|software|startup|apple|google|microsoft|amazon|meta|facebook|twitter|tesla|spacex|robot|machine learning|blockchain|crypto|bitcoin|ethereum|web3|app|smartphone|iphone|android|gadget|innovation|silicon valley|cyber|hack|data|cloud|saas|programming|developer/i)) {
+      return 'technology';
+    }
+    
+    // Finance & Business
+    if (text.match(/stock|market|economy|finance|trade|business|invest|bank|fed|inflation|gdp|wall street|nasdaq|dow|s&p|startup funding|venture capital|ipo/i)) {
+      return 'finance';
+    }
+    
+    // Politics & Government
+    if (text.match(/politic|election|government|congress|senate|president|democrat|republican|vote|legislation|policy|diplomatic|minister|parliament/i)) {
+      return 'politics';
+    }
+    
+    // Health & Medical
+    if (text.match(/health|medical|disease|vaccine|covid|pandemic|hospital|doctor|drug|pharmaceutical|fda|clinical/i)) {
+      return 'health';
+    }
+    
+    // Sports
+    if (text.match(/sport|football|basketball|soccer|tennis|baseball|nfl|nba|world cup|olympic|athlete/i)) {
+      return 'sports';
+    }
+    
+    // Science
+    if (text.match(/science|research|study|discovery|space|nasa|climate|environment|energy|solar|renewable|physicist|chemistry|biology/i)) {
+      return 'science';
+    }
 
     return 'general';
   }
@@ -267,9 +311,9 @@ export class NewsFetcher {
 
     try {
       const fetchJobs = [
-        ...NEWSAPI_TOPIC_QUERIES.map(query => this.fetchFromNewsAPI(query, 6)),
-        this.fetchFromGuardian('world|business|technology|environment', 8),
-        this.fetchFromRSS(this.rssFeeds, 6),
+        ...NEWSAPI_TOPIC_QUERIES.map(query => this.fetchFromNewsAPI(query, 5)),
+        this.fetchFromGuardian('world|business|technology|environment', 6),
+        this.fetchFromRSS(this.rssFeeds, 4), // Fetch fewer per feed since we have more feeds
         this.fetchFromNewsData()
       ];
 

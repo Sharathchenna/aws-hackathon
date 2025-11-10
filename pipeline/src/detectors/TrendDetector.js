@@ -201,4 +201,132 @@ export class TrendDetector {
     if (error) throw error;
     return trends || [];
   }
+
+  /**
+   * Backfill historical trends for the past N days
+   * This is useful for populating historical data on first setup
+   */
+  async backfillHistoricalTrends(days = 7) {
+    try {
+      logger.info(`Starting historical trend backfill for past ${days} days...`);
+      
+      const today = new Date();
+      const results = [];
+
+      for (let i = 0; i < days; i++) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - i);
+        const dateStr = date.toISOString().split('T')[0];
+        
+        logger.info(`Processing trends for ${dateStr}...`);
+        
+        // Get articles for this specific day
+        const dayStart = new Date(dateStr + 'T00:00:00Z');
+        const dayEnd = new Date(dateStr + 'T23:59:59Z');
+        
+        const { data: articles, error: articlesError } = await supabase
+          .from('articles')
+          .select('id, title, published_at, category')
+          .gte('published_at', dayStart.toISOString())
+          .lte('published_at', dayEnd.toISOString())
+          .not('analyzed_at', 'is', null);
+
+        if (articlesError) {
+          logger.error(`Error fetching articles for ${dateStr}:`, articlesError.message);
+          continue;
+        }
+
+        if (!articles || articles.length === 0) {
+          logger.info(`No articles found for ${dateStr}`);
+          continue;
+        }
+
+        // Get analysis data
+        const articleIds = articles.map(a => a.id);
+        const { data: analyses, error: analysesError } = await supabase
+          .from('article_analysis')
+          .select('article_id, sentiment_score, themes')
+          .in('article_id', articleIds);
+
+        if (analysesError) {
+          logger.error(`Error fetching analyses for ${dateStr}:`, analysesError.message);
+          continue;
+        }
+
+        // Create lookup map
+        const analysisMap = new Map();
+        (analyses || []).forEach(analysis => {
+          analysisMap.set(analysis.article_id, analysis);
+        });
+
+        // Extract themes for this day
+        const themeData = new Map();
+        articles.forEach(article => {
+          const analysis = analysisMap.get(article.id);
+          if (analysis) {
+            const themes = analysis.themes || [];
+            const sentimentScore = analysis.sentiment_score || 0;
+
+            themes.forEach(theme => {
+              if (!themeData.has(theme)) {
+                themeData.set(theme, {
+                  topic: theme,
+                  articles: [],
+                  sentiments: [],
+                  firstSeen: article.published_at,
+                  lastUpdated: article.published_at
+                });
+              }
+
+              const data = themeData.get(theme);
+              data.articles.push(article.id);
+              data.sentiments.push(sentimentScore);
+              data.lastUpdated = article.published_at;
+            });
+          }
+        });
+
+        // Calculate trends for this day
+        const trends = [];
+        for (const [topic, data] of themeData) {
+          const articleCount = data.articles.length;
+          const sentimentAvg = data.sentiments.reduce((a, b) => a + b, 0) / data.sentiments.length;
+          const trendingScore = this.calculateTrendingScore(data, dayStart);
+
+          trends.push({
+            topic,
+            article_count: articleCount,
+            sentiment_avg: parseFloat(sentimentAvg.toFixed(2)),
+            first_seen: data.firstSeen,
+            last_updated: data.lastUpdated,
+            trending_score: parseFloat(trendingScore.toFixed(2)),
+            date: dateStr
+          });
+        }
+
+        // Store trends for this day
+        if (trends.length > 0) {
+          const { error: upsertError } = await supabase
+            .from('trends')
+            .upsert(trends, { onConflict: 'topic,date' });
+
+          if (upsertError) {
+            logger.error(`Error storing trends for ${dateStr}:`, upsertError.message);
+          } else {
+            logger.info(`Stored ${trends.length} trends for ${dateStr}`);
+            results.push({ date: dateStr, count: trends.length });
+          }
+        }
+
+        // Small delay to avoid overwhelming the database
+        await new Promise(resolve => setTimeout(resolve, 500));
+      }
+
+      logger.info(`Historical trend backfill complete! Processed ${results.length} days`);
+      return results;
+    } catch (error) {
+      logger.error('Historical trend backfill failed:', error.message);
+      throw error;
+    }
+  }
 }

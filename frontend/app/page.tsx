@@ -1,12 +1,12 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { StatCard } from '@/components/ui/StatCard';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
-import { Newspaper, TrendingUp, AlertTriangle, Smile, Frown } from 'lucide-react';
+import { Newspaper, TrendingUp, AlertTriangle, Smile, Frown, X, ExternalLink } from 'lucide-react';
 import { formatDate, getSentimentColor, getCategoryColor } from '@/lib/utils';
 import { ArticleWithAnalysis, Trend, Alert } from '@/types';
 import Link from 'next/link';
@@ -15,6 +15,48 @@ const NEWSLETTER_CATEGORIES = (process.env.NEXT_PUBLIC_NEWSLETTER_CATEGORIES || 
   .split(',')
   .map((category: string) => category.trim())
   .filter(Boolean);
+
+// Category mapping to normalize alternative names
+const normalizeCategoryName = (category: string | null): string | null => {
+  if (!category) return null;
+  
+  const normalized = category.toLowerCase().trim();
+  
+  // Map alternative names to standard categories
+  const categoryMap: Record<string, string> = {
+    'technology': 'Science & Innovation',
+    'tech': 'Science & Innovation',
+    'science': 'Science & Innovation',
+    'innovation': 'Science & Innovation',
+    'sports': 'Society & Culture',
+    'culture': 'Society & Culture',
+    'arts': 'Society & Culture',
+    'sports & culture': 'Society & Culture',
+    'business': 'Business & Markets',
+    'markets': 'Business & Markets',
+    'finance': 'Business & Markets',
+    'economy': 'Business & Markets',
+    'politics': 'Global Affairs',
+    'international': 'Global Affairs',
+    'world': 'Global Affairs',
+    'climate': 'Environment & Climate',
+    'environment': 'Environment & Climate',
+    'nature': 'Environment & Climate',
+    'weather': 'Environment & Climate',
+  };
+  
+  // Check if the normalized name has a mapping
+  if (categoryMap[normalized]) {
+    return categoryMap[normalized];
+  }
+  
+  // Check if the original category matches one of our standard categories
+  const matchedCategory = NEWSLETTER_CATEGORIES.find(
+    (cat) => cat.toLowerCase() === normalized
+  );
+  
+  return matchedCategory || category;
+};
 
 const toNumber = (value: unknown, fallback = 0) => {
   const parsed = Number(value);
@@ -27,6 +69,8 @@ type CategoryRow = {
 };
 
 export default function Dashboard() {
+  const [selectedTrend, setSelectedTrend] = useState<Trend | null>(null);
+
   const { todayISO, startOfDayISO } = useMemo(() => {
     const now = new Date();
     const isoDate = now.toISOString().split('T')[0];
@@ -117,7 +161,14 @@ export default function Dashboard() {
     counts.__uncategorized = 0;
 
     categoryData?.forEach((article: CategoryRow) => {
-      const category = article.category;
+      const rawCategory = article.category;
+      if (!rawCategory) {
+        counts.__uncategorized += 1;
+        return;
+      }
+
+      // Normalize the category name
+      const category = normalizeCategoryName(rawCategory);
       if (!category) {
         counts.__uncategorized += 1;
         return;
@@ -168,6 +219,48 @@ export default function Dashboard() {
         sentiment_avg: toNumber((trend as any).sentiment_avg)
       }));
     },
+  });
+
+  // Fetch articles for selected trend
+  const { data: selectedTrendArticles } = useQuery<ArticleWithAnalysis[]>({
+    queryKey: ['trend-articles', selectedTrend?.topic],
+    queryFn: async () => {
+      if (!selectedTrend) return [];
+      
+      // First, get article IDs that have this theme
+      const { data: analyses, error: analysisError } = await supabase
+        .from('article_analysis')
+        .select('article_id, themes');
+      
+      if (analysisError) throw analysisError;
+      
+      // Filter for articles that contain the trend topic in their themes
+      const matchingArticleIds = (analyses || [])
+        .filter(a => a.themes && Array.isArray(a.themes) && a.themes.includes(selectedTrend.topic))
+        .map(a => a.article_id);
+      
+      if (matchingArticleIds.length === 0) return [];
+      
+      // Now get the full articles
+      const { data, error } = await supabase
+        .from('articles')
+        .select(`
+          *,
+          article_analysis (
+            sentiment,
+            sentiment_score,
+            summary,
+            themes
+          )
+        `)
+        .in('id', matchingArticleIds)
+        .order('published_at', { ascending: false })
+        .limit(10);
+
+      if (error) throw error;
+      return data || [];
+    },
+    enabled: !!selectedTrend,
   });
 
   // Fetch recent alerts with related articles
@@ -316,11 +409,22 @@ export default function Dashboard() {
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {NEWSLETTER_CATEGORIES.map((category: string) => {
               const count = categoryCounts[category] || 0;
               const percentage = totalCategorized > 0 ? Math.round((count / totalCategorized) * 100) : 0;
+              
+              // Get vibrant color for progress bar based on category
+              const getProgressBarColor = (cat: string) => {
+                const key = cat.toLowerCase();
+                if (key === 'global affairs') return 'bg-gradient-to-r from-indigo-500 to-indigo-600';
+                if (key === 'business & markets') return 'bg-gradient-to-r from-emerald-500 to-emerald-600';
+                if (key === 'science & innovation') return 'bg-gradient-to-r from-sky-500 to-sky-600';
+                if (key === 'society & culture') return 'bg-gradient-to-r from-rose-500 to-rose-600';
+                if (key === 'environment & climate') return 'bg-gradient-to-r from-amber-500 to-amber-600';
+                return 'bg-gradient-to-r from-purple-500 to-purple-600';
+              };
 
               return (
                 <Link
@@ -333,17 +437,19 @@ export default function Dashboard() {
                   
                   <div className="relative z-10">
                     <div className="flex items-center justify-between mb-3">
-                      <span className="font-bold text-foreground text-base leading-tight">{category}</span>
-                      <Badge className={`${getCategoryColor(category)} font-bold text-sm px-3 py-1.5 shadow-md`}>{percentage}%</Badge>
+                      <span className="font-bold text-foreground text-base leading-tight line-clamp-2">{category}</span>
+                      <Badge className={`${getCategoryColor(category)} font-bold text-sm px-3 py-1.5 shadow-md flex-shrink-0`}>{percentage}%</Badge>
                     </div>
                     <div className="flex items-baseline space-x-2 mb-4">
                       <p className="text-3xl font-display font-bold text-foreground group-hover:text-primary smooth-transition">{count}</p>
                       <p className="text-sm text-muted-foreground">articles</p>
                     </div>
-                    <div className="w-full bg-muted/50 rounded-full h-3 overflow-hidden shadow-inner">
+                    <div className="relative w-full bg-muted/50 rounded-full h-3 overflow-hidden shadow-inner">
                       <div
-                        className={`h-full ${getCategoryColor(category)} transition-all duration-700 ease-out rounded-full shadow-glow`}
-                        style={{ width: `${percentage}%` }}
+                        className={`absolute top-0 left-0 h-full ${getProgressBarColor(category)} transition-all duration-700 ease-out rounded-full shadow-glow`}
+                        style={{ 
+                          width: percentage > 0 ? `${percentage}%` : '0%'
+                        }}
                       />
                     </div>
                   </div>
@@ -380,35 +486,55 @@ export default function Dashboard() {
           <CardHeader className="relative overflow-hidden">
             <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/10 to-green-500/10"></div>
             <div className="relative z-10">
-              <CardTitle className="flex items-center space-x-3">
-                <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-emerald-500 via-green-500 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/50 animate-float">
-                  <TrendingUp className="h-7 w-7 text-white" />
+              <CardTitle className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <div className="h-12 w-12 rounded-2xl bg-gradient-to-br from-emerald-500 via-green-500 to-teal-500 flex items-center justify-center shadow-lg shadow-emerald-500/50 animate-float">
+                    <TrendingUp className="h-7 w-7 text-white" />
+                  </div>
+                  <div>
+                    <span className="text-2xl">Top Trends</span>
+                    <p className="text-sm text-muted-foreground font-normal mt-1">Click to explore details</p>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-2xl">Top Trends</span>
-                  <p className="text-sm text-muted-foreground font-normal mt-1">Trending topics today</p>
-                </div>
+                <Link href="/trends" className="text-sm font-bold text-primary hover:text-accent smooth-transition px-3 py-1.5 rounded-lg hover:bg-primary/10">
+                  View all →
+                </Link>
               </CardTitle>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-6">
             <div className="space-y-3">
               {trends?.map((trend: Trend, index: number) => (
-                <div key={trend.id} className="flex items-center justify-between p-4 rounded-lg hover:bg-muted/50 transition-colors border border-border">
-                  <div className="flex items-center space-x-4 flex-1">
-                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-gradient-to-br from-emerald-500 to-green-600 text-white font-bold text-sm shadow-md shadow-emerald-500/30">
+                <div 
+                  key={trend.id} 
+                  onClick={() => setSelectedTrend(trend)}
+                  className="group relative overflow-hidden flex items-center justify-between p-4 rounded-xl cursor-pointer transition-all smooth-transition border-2 border-border hover:border-emerald-500/50 hover:shadow-xl hover:shadow-emerald-500/20 hover:-translate-y-1 bg-card/50 hover:bg-emerald-500/5"
+                >
+                  {/* Shimmer effect on hover */}
+                  <div className="absolute inset-0 shimmer opacity-0 group-hover:opacity-100"></div>
+                  
+                  <div className="relative z-10 flex items-center space-x-4 flex-1">
+                    <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-green-600 text-white font-bold text-sm shadow-md shadow-emerald-500/30 group-hover:scale-110 transition-transform">
                       {index + 1}
                     </div>
-                    <div className="flex-1">
-                      <p className="font-semibold text-foreground">{trend.topic}</p>
-                      <p className="text-sm text-muted-foreground mt-1">
-                        <span className="font-medium">{trend.article_count}</span> articles · Score: <span className="font-medium">{trend.trending_score.toFixed(1)}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-bold text-foreground group-hover:text-gradient smooth-transition text-lg">{trend.topic}</p>
+                      <p className="text-sm text-muted-foreground mt-1 font-medium">
+                        <span className="font-bold text-foreground">{trend.article_count}</span> articles · Score: <span className="font-bold text-foreground">{trend.trending_score.toFixed(1)}</span>
                       </p>
                     </div>
                   </div>
-                  <Badge variant={trend.sentiment_avg > 0 ? 'success' : trend.sentiment_avg < 0 ? 'danger' : 'default'}>
-                    {trend.sentiment_avg > 0 ? 'Positive' : trend.sentiment_avg < 0 ? 'Negative' : 'Neutral'}
-                  </Badge>
+                  <div className="relative z-10 flex items-center space-x-2">
+                    <Badge 
+                      variant={trend.sentiment_avg > 0 ? 'success' : trend.sentiment_avg < 0 ? 'danger' : 'default'}
+                      className="shadow-sm"
+                    >
+                      {trend.sentiment_avg > 0 ? 'Positive' : trend.sentiment_avg < 0 ? 'Negative' : 'Neutral'}
+                    </Badge>
+                    <svg className="w-5 h-5 text-muted-foreground group-hover:text-primary transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                    </svg>
+                  </div>
                 </div>
               ))}
               {(!trends || trends.length === 0) && (
@@ -420,7 +546,7 @@ export default function Dashboard() {
 
         {/* Recent Alerts with Beautiful Amber Theme */}
         <Card className="border border-amber-500/30 shadow-glow-accent animate-slide-up" style={{ animationDelay: '0.1s' }}>
-          <CardHeader className="relative overflow-hidden">
+          <CardHeader className="relative overflow-hidden pb-6">
             <div className="absolute inset-0 bg-gradient-to-br from-amber-500/10 to-orange-500/10"></div>
             <div className="relative z-10">
               <CardTitle className="flex items-center justify-between">
@@ -439,7 +565,7 @@ export default function Dashboard() {
               </CardTitle>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="pt-6">
             <div className="space-y-4">
               {alerts?.map((alert: Alert) => {
                 const metadata = alert.metadata as any;
@@ -657,7 +783,7 @@ export default function Dashboard() {
             </CardTitle>
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {articles?.map((article: ArticleWithAnalysis) => {
               const analysis = article.article_analysis?.[0];
@@ -714,6 +840,182 @@ export default function Dashboard() {
           )}
         </CardContent>
       </Card>
+
+      {/* Trend Detail Modal */}
+      {selectedTrend && (
+        <div 
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in"
+          onClick={() => setSelectedTrend(null)}
+        >
+          <div 
+            className="bg-card rounded-3xl shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden border-2 border-primary/30 animate-slide-up"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Header */}
+            <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500 via-green-500 to-teal-600 p-8 text-white">
+              <div className="absolute inset-0 opacity-20">
+                <div className="absolute top-0 right-0 w-96 h-96 bg-white/20 rounded-full blur-3xl"></div>
+                <div className="absolute bottom-0 left-0 w-96 h-96 bg-white/10 rounded-full blur-3xl"></div>
+              </div>
+              
+              <div className="relative z-10 flex items-start justify-between">
+                <div className="flex-1">
+                  <div className="flex items-center space-x-3 mb-4">
+                    <div className="h-12 w-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30">
+                      <TrendingUp className="h-6 w-6 text-white" />
+                    </div>
+                    <h2 className="text-3xl font-display font-bold">{selectedTrend.topic}</h2>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-sm font-medium">
+                    <span className="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 shadow-lg">
+                      📰 {selectedTrend.article_count} articles
+                    </span>
+                    <span className="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 shadow-lg">
+                      📊 Score: {selectedTrend.trending_score.toFixed(1)}
+                    </span>
+                    <span className="bg-white/20 backdrop-blur-sm px-4 py-2 rounded-full border border-white/30 shadow-lg">
+                      {selectedTrend.sentiment_avg > 0.2 ? '😊' : selectedTrend.sentiment_avg < -0.2 ? '😞' : '😐'} 
+                      {' '}Sentiment: {selectedTrend.sentiment_avg.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setSelectedTrend(null)}
+                  className="bg-white/20 backdrop-blur-sm hover:bg-white/30 rounded-xl p-2.5 transition-colors border border-white/30 ml-4"
+                >
+                  <X className="h-6 w-6" />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Content */}
+            <div className="p-8 overflow-y-auto max-h-[calc(90vh-220px)] bg-gradient-to-b from-card to-muted/20">
+              {/* Stats Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                <div className="bg-gradient-to-br from-blue-500/10 to-blue-600/5 border-2 border-blue-500/30 rounded-2xl p-5 shadow-lg">
+                  <div className="flex items-center space-x-3 mb-3">
+                    <div className="h-10 w-10 rounded-xl bg-blue-500 flex items-center justify-center shadow-lg">
+                      <Newspaper className="h-5 w-5 text-white" />
+                    </div>
+                    <p className="text-sm font-bold text-muted-foreground uppercase tracking-wide">Coverage</p>
+                  </div>
+                  <p className="text-3xl font-display font-bold text-foreground">{selectedTrend.article_count}</p>
+                  <p className="text-sm text-muted-foreground mt-1">Total Articles</p>
+                </div>
+
+                <div className="bg-gradient-to-br from-purple-500/10 to-purple-600/5 border-2 border-purple-500/30 rounded-2xl p-5 shadow-lg">
+                  <div className="flex items-center space-x-3 mb-3">
+                    <div className="h-10 w-10 rounded-xl bg-purple-500 flex items-center justify-center shadow-lg">
+                      <TrendingUp className="h-5 w-5 text-white" />
+                    </div>
+                    <p className="text-sm font-bold text-muted-foreground uppercase tracking-wide">Score</p>
+                  </div>
+                  <p className="text-3xl font-display font-bold text-foreground">{selectedTrend.trending_score.toFixed(1)}</p>
+                  <p className="text-sm text-muted-foreground mt-1">Trending Score</p>
+                </div>
+
+                <div className={`bg-gradient-to-br rounded-2xl p-5 shadow-lg border-2 ${
+                  selectedTrend.sentiment_avg > 0.2 
+                    ? 'from-emerald-500/10 to-emerald-600/5 border-emerald-500/30' 
+                    : selectedTrend.sentiment_avg < -0.2 
+                    ? 'from-red-500/10 to-red-600/5 border-red-500/30' 
+                    : 'from-gray-500/10 to-gray-600/5 border-gray-500/30'
+                }`}>
+                  <div className="flex items-center space-x-3 mb-3">
+                    <div className={`h-10 w-10 rounded-xl flex items-center justify-center shadow-lg ${
+                      selectedTrend.sentiment_avg > 0.2 ? 'bg-emerald-500' : 
+                      selectedTrend.sentiment_avg < -0.2 ? 'bg-red-500' : 'bg-gray-500'
+                    }`}>
+                      {selectedTrend.sentiment_avg > 0.2 ? <Smile className="h-5 w-5 text-white" /> : 
+                       selectedTrend.sentiment_avg < -0.2 ? <Frown className="h-5 w-5 text-white" /> : 
+                       <span className="text-white font-bold">😐</span>}
+                    </div>
+                    <p className="text-sm font-bold text-muted-foreground uppercase tracking-wide">Sentiment</p>
+                  </div>
+                  <p className="text-3xl font-display font-bold text-foreground">{selectedTrend.sentiment_avg.toFixed(2)}</p>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    {selectedTrend.sentiment_avg > 0.2 ? 'Positive Coverage' : 
+                     selectedTrend.sentiment_avg < -0.2 ? 'Negative Coverage' : 'Neutral Coverage'}
+                  </p>
+                </div>
+              </div>
+
+              {/* Related Articles */}
+              <div>
+                <div className="flex items-center justify-between mb-6">
+                  <h3 className="text-2xl font-display font-bold text-foreground flex items-center space-x-2">
+                    <span>📰</span>
+                    <span>Related Articles</span>
+                  </h3>
+                  <Link 
+                    href="/trends" 
+                    className="text-sm font-bold text-primary hover:text-accent smooth-transition px-4 py-2 rounded-lg hover:bg-primary/10 border border-primary/30"
+                  >
+                    View Full Analysis →
+                  </Link>
+                </div>
+
+                {selectedTrendArticles && selectedTrendArticles.length > 0 ? (
+                  <div className="space-y-4">
+                    {selectedTrendArticles.map((article) => {
+                      const analysis = article.article_analysis?.[0];
+                      return (
+                        <a
+                          key={article.id}
+                          href={article.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="group block border-2 border-border rounded-2xl p-5 hover:shadow-xl hover:shadow-primary/20 hover:border-primary/50 transition-all smooth-transition bg-card/80 hover:-translate-y-1"
+                        >
+                          <div className="flex items-start justify-between mb-3">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <Badge variant="secondary" className="text-xs font-semibold shadow-sm">
+                                {article.source}
+                              </Badge>
+                              {article.category && (
+                                <Badge className={`${getCategoryColor(article.category)} text-xs shadow-sm`}>
+                                  {article.category}
+                                </Badge>
+                              )}
+                            </div>
+                            {analysis && (
+                              <Badge className={`${getSentimentColor(analysis.sentiment)} font-semibold shadow-sm ml-2`}>
+                                {analysis.sentiment}
+                              </Badge>
+                            )}
+                          </div>
+                          <h4 className="font-bold text-foreground text-lg mb-2 group-hover:text-gradient smooth-transition leading-tight">
+                            {article.title}
+                          </h4>
+                          {analysis?.summary && (
+                            <p className="text-sm text-muted-foreground line-clamp-2 mb-3 leading-relaxed">
+                              {analysis.summary}
+                            </p>
+                          )}
+                          <div className="flex items-center justify-between pt-3 border-t border-border/50">
+                            <span className="text-xs text-muted-foreground font-medium">{formatDate(article.published_at)}</span>
+                            <span className="flex items-center space-x-1 text-xs text-primary group-hover:text-accent smooth-transition font-bold">
+                              <span>Read article</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </span>
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 bg-muted/30 rounded-2xl border-2 border-dashed border-border">
+                    <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4">
+                      <Newspaper className="h-8 w-8 text-primary" />
+                    </div>
+                    <p className="text-muted-foreground text-lg font-medium">Loading articles...</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

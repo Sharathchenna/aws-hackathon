@@ -7,7 +7,7 @@ import { Card, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { formatDate, getSentimentColor, getCategoryColor } from '@/lib/utils';
 import { ArticleWithAnalysis, Entity } from '@/types';
-import { Filter, ExternalLink } from 'lucide-react';
+import { Filter, ExternalLink, Newspaper } from 'lucide-react';
 
 export default function ArticlesPage() {
   const [selectedSentiment, setSelectedSentiment] = useState<string>('all');
@@ -86,41 +86,60 @@ export default function ArticlesPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900">News Articles</h1>
-        <p className="text-gray-600 mt-1">Browse and filter analyzed articles</p>
+      {/* Header */}
+      <div className="relative overflow-hidden rounded-3xl">
+        <div className="absolute inset-0 bg-gradient-to-r from-blue-600 via-purple-600 to-pink-600 opacity-90"></div>
+        <div className="absolute inset-0 bg-gradient-radial"></div>
+        
+        <div className="relative z-10 px-8 py-12">
+          <div className="flex items-center space-x-3 mb-4">
+            <div className="h-14 w-14 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+              <Newspaper className="h-8 w-8 text-white" />
+            </div>
+            <div>
+              <h1 className="text-4xl font-bold text-white">News Articles</h1>
+              <p className="text-blue-100 mt-1">Browse and filter analyzed articles</p>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Filters */}
-      <Card>
+      <Card className="border-2 border-primary/20 shadow-glow">
         <CardContent className="p-6">
-          <div className="flex items-center space-x-4">
-            <Filter className="h-5 w-5 text-gray-500" />
+          <div className="flex flex-col md:flex-row md:items-end gap-4">
+            <div className="flex items-center space-x-3 mb-2 md:mb-0">
+              <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-primary to-accent flex items-center justify-center">
+                <Filter className="h-5 w-5 text-white" />
+              </div>
+              <h3 className="text-lg font-bold text-foreground">Filters</h3>
+            </div>
+            
             <div className="flex flex-wrap gap-4 flex-1">
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+              <div className="flex-1 min-w-[150px]">
+                <label className="block text-sm font-bold text-foreground mb-2">
                   Sentiment
                 </label>
                 <select
                   value={selectedSentiment}
                   onChange={(e) => setSelectedSentiment(e.target.value)}
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full border-2 border-border bg-card text-foreground rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
                 >
-                  <option value="all">All</option>
-                  <option value="positive">Positive</option>
-                  <option value="neutral">Neutral</option>
-                  <option value="negative">Negative</option>
+                  <option value="all">All Sentiments</option>
+                  <option value="positive">😊 Positive</option>
+                  <option value="neutral">😐 Neutral</option>
+                  <option value="negative">😞 Negative</option>
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
+              <div className="flex-1 min-w-[150px]">
+                <label className="block text-sm font-bold text-foreground mb-2">
                   Source
                 </label>
                 <select
                   value={selectedSource}
                   onChange={(e) => setSelectedSource(e.target.value)}
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full border-2 border-border bg-card text-foreground rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
                 >
                   <option value="all">All Sources</option>
                   {sources.map(source => (
@@ -129,14 +148,14 @@ export default function ArticlesPage() {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">
-                  Newsletter Category
+              <div className="flex-1 min-w-[200px]">
+                <label className="block text-sm font-bold text-foreground mb-2">
+                  Category
                 </label>
                 <select
                   value={selectedCategory}
                   onChange={(e) => setSelectedCategory(e.target.value)}
-                  className="border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full border-2 border-border bg-card text-foreground rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary transition-all"
                 >
                   <option value="all">All Categories</option>
                   {categories.map((category) => (
@@ -146,8 +165,10 @@ export default function ArticlesPage() {
               </div>
             </div>
 
-            <div className="text-sm text-gray-600">
-              {filteredArticles.length} articles
+            <div className="flex items-center space-x-2">
+              <Badge className="bg-gradient-to-r from-primary to-accent text-white border-0 text-base px-4 py-2 shadow-lg">
+                {filteredArticles.length} articles
+              </Badge>
             </div>
           </div>
         </CardContent>
@@ -155,8 +176,11 @@ export default function ArticlesPage() {
 
       {/* Articles Grid */}
       {isLoading ? (
-        <div className="text-center py-12">
-          <p className="text-gray-500">Loading articles...</p>
+        <div className="text-center py-16">
+          <div className="inline-flex items-center space-x-3">
+            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-primary"></div>
+            <p className="text-muted-foreground text-lg">Loading articles...</p>
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -165,33 +189,39 @@ export default function ArticlesPage() {
             const topEntities = (article.entities?.slice(0, 3) || []) as Entity[];
 
             return (
-              <Card key={article.id} className="hover:shadow-lg transition-shadow">
-                <CardContent className="p-6">
+              <Card key={article.id} className="group relative overflow-hidden border-2 border-border hover:border-primary/50 hover:shadow-2xl transition-all smooth-transition-slow hover:-translate-y-1 enhanced-glass">
+                {/* Shimmer effect on hover */}
+                <div className="absolute inset-0 shimmer opacity-0 group-hover:opacity-100"></div>
+                
+                <CardContent className="relative z-10 p-6">
                   <div className="space-y-4">
                     {/* Header */}
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center space-x-2">
-                        <Badge variant="secondary">{article.source}</Badge>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="secondary" className="text-xs font-bold">
+                          {article.source}
+                        </Badge>
                         {article.category && (
-                          <Badge className={getCategoryColor(article.category)}>
+                          <Badge className={`${getCategoryColor(article.category)} text-xs shadow-sm`}>
                             {article.category}
                           </Badge>
                         )}
                       </div>
                       {analysis && (
-                        <Badge className={getSentimentColor(analysis.sentiment)}>
-                          {analysis.sentiment}
+                        <Badge className={`${getSentimentColor(analysis.sentiment)} font-bold shadow-sm flex-shrink-0`}>
+                          {analysis.sentiment === 'positive' ? '😊' : analysis.sentiment === 'negative' ? '😞' : '😐'}
+                          {' '}{analysis.sentiment}
                         </Badge>
                       )}
                     </div>
 
                     {/* Title */}
                     <div>
-                      <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                      <h3 className="text-xl font-bold text-foreground mb-3 group-hover:text-gradient smooth-transition line-clamp-2">
                         {article.title}
                       </h3>
                       {analysis?.summary && (
-                        <p className="text-sm text-gray-600 line-clamp-3">
+                        <p className="text-sm text-muted-foreground line-clamp-3 leading-relaxed">
                           {analysis.summary}
                         </p>
                       )}
@@ -199,13 +229,13 @@ export default function ArticlesPage() {
 
                     {/* Key Points */}
                     {analysis?.key_points && analysis.key_points.length > 0 && (
-                      <div>
-                        <p className="text-xs font-medium text-gray-700 mb-2">Key Points:</p>
-                        <ul className="space-y-1">
-                          {analysis.key_points.slice(0, 3).map((point: string, idx: number) => (
-                            <li key={`${article.id}-point-${idx}`} className="text-xs text-gray-600 flex items-start">
-                              <span className="mr-2">•</span>
-                              <span className="line-clamp-1">{point}</span>
+                      <div className="bg-primary/5 border-2 border-primary/20 rounded-xl p-3">
+                        <p className="text-xs font-bold text-primary mb-2">💡 KEY INSIGHTS:</p>
+                        <ul className="space-y-1.5">
+                          {analysis.key_points.slice(0, 2).map((point: string, idx: number) => (
+                            <li key={`${article.id}-point-${idx}`} className="text-xs text-foreground flex items-start">
+                              <span className="mr-2 text-primary font-bold">•</span>
+                              <span className="line-clamp-2 font-medium">{point}</span>
                             </li>
                           ))}
                         </ul>
@@ -214,9 +244,9 @@ export default function ArticlesPage() {
 
                     {/* Themes */}
                     {analysis?.themes && analysis.themes.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {analysis.themes.slice(0, 5).map((theme: string, idx: number) => (
-                          <Badge key={`${article.id}-theme-${idx}`} variant="default" className="text-xs">
+                      <div className="flex flex-wrap gap-2">
+                        {analysis.themes.slice(0, 4).map((theme: string, idx: number) => (
+                          <Badge key={`${article.id}-theme-${idx}`} variant="default" className="text-xs font-semibold">
                             {theme}
                           </Badge>
                         ))}
@@ -226,8 +256,8 @@ export default function ArticlesPage() {
                     {/* Entities */}
                     {topEntities.length > 0 && (
                       <div>
-                        <p className="text-xs font-medium text-gray-700 mb-1">Entities:</p>
-                        <div className="flex flex-wrap gap-1">
+                        <p className="text-xs font-bold text-foreground mb-2">🏷️ Entities:</p>
+                        <div className="flex flex-wrap gap-2">
                           {topEntities.map((entity: Entity, idx: number) => (
                             <Badge key={`${article.id}-entity-${idx}`} variant="secondary" className="text-xs">
                               {entity.entity_name}
@@ -238,18 +268,18 @@ export default function ArticlesPage() {
                     )}
 
                     {/* Footer */}
-                    <div className="flex items-center justify-between pt-2 border-t">
-                      <p className="text-xs text-gray-500">
+                    <div className="flex items-center justify-between pt-3 border-t-2 border-border/50">
+                      <p className="text-xs text-muted-foreground font-medium">
                         {formatDate(article.published_at)}
                       </p>
                       <a
                         href={article.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs text-blue-600 hover:underline flex items-center space-x-1"
+                        className="text-xs text-primary hover:text-accent font-bold flex items-center space-x-1 smooth-transition group/link"
                       >
-                        <span>Read article</span>
-                        <ExternalLink className="h-3 w-3" />
+                        <span>Read Full Article</span>
+                        <ExternalLink className="h-3 w-3 group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 transition-transform" />
                       </a>
                     </div>
                   </div>
@@ -261,9 +291,15 @@ export default function ArticlesPage() {
       )}
 
       {!isLoading && filteredArticles.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-gray-500">No articles found matching your filters</p>
-        </div>
+        <Card className="border-2 border-dashed border-border">
+          <CardContent className="text-center py-16">
+            <div className="h-20 w-20 rounded-full bg-muted/50 flex items-center justify-center mx-auto mb-4">
+              <Newspaper className="h-10 w-10 text-muted-foreground" />
+            </div>
+            <p className="text-foreground text-lg font-semibold mb-2">No articles found</p>
+            <p className="text-muted-foreground">Try adjusting your filters to see more results</p>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

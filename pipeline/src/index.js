@@ -100,6 +100,21 @@ class PipelineOrchestrator {
   }
 
   /**
+   * Backfill historical trends
+   */
+  async backfillTrends(days = 7) {
+    logger.info(`=== Backfilling historical trends for ${days} days ===`);
+    try {
+      const result = await this.trendDetector.backfillHistoricalTrends(days);
+      logger.info(`✓ Backfill complete: Processed ${result.length} days`);
+      return result;
+    } catch (error) {
+      logger.error('✗ Trend backfill failed:', error.message);
+      throw error;
+    }
+  }
+
+  /**
    * Generate daily summary
    */
   async generateDailySummary() {
@@ -315,6 +330,11 @@ if (args.includes('--once') || args.includes('-o')) {
   orchestrator.generateCategorySummaries().then(() => process.exit(0));
 } else if (args.includes('--alerts')) {
   orchestrator.checkAlerts().then(() => process.exit(0));
+} else if (args.includes('--backfill')) {
+  // Backfill historical trends
+  const daysIndex = args.indexOf('--backfill') + 1;
+  const days = args[daysIndex] && !args[daysIndex].startsWith('--') ? parseInt(args[daysIndex]) : 7;
+  orchestrator.backfillTrends(days).then(() => process.exit(0));
 } else {
   // Start cron jobs
   orchestrator.start();
